@@ -1,0 +1,11 @@
+# テスト用の 道具（npm）と テスト結果
+node_modules/
+tools/node_modules
+tools/test-results/
+
+# Firebase エミュレーターの ログ
+*-debug.log
+.firebase/
+
+# そのほか
+.DS_Store

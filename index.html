@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>バーコード でんしゃ バトル</title>
+<meta name="description" content="しょうひんの バーコードで でんしゃを あつめて、スマホ2だいで じゃんけん たいせん する ゲーム">
+<meta name="theme-color" content="#3d9be9">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="でんしゃバトル">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <header class="hdr">
+    <h1><span class="logo" aria-hidden="true">🚃</span><span><small>バーコード</small>でんしゃ バトル</span></h1>
+    <button class="iconbtn" id="soundBtn" type="button" aria-label="おと">🔊</button>
+  </header>
+  <nav class="tabs" id="tabs">
+    <button type="button" data-act="tab" data-tab="collect" class="on">📷 あつめる</button>
+    <button type="button" data-act="tab" data-tab="menu">⚔ たたかう</button>
+  </nav>
+  <div class="rail" aria-hidden="true"></div>
+
+  <main>
+    <!-- ===== あつめる ===== -->
+    <section id="vCollect" class="view">
+      <div class="tip hide" id="homeTip">
+        <p><b>📌 ホームがめんに ついか</b>すると、あつめた でんしゃが きえにくく なるよ。</p>
+        <div class="row"><button class="btn sub small" type="button" data-act="homeHelp">やりかた</button><button class="btn ghost small" type="button" data-act="homeTipClose">とじる</button></div>
+      </div>
+      <div class="panel">
+        <button class="btn huge" type="button" data-act="scan" id="scanBtn">📷 バーコードを よみとる</button>
+        <p class="msg" id="cMsg" role="status" aria-live="polite"></p>
+        <div class="row two">
+          <label class="btn sub" for="photoIn">🖼 しゃしんで よむ</label>
+          <button class="btn sub" type="button" data-act="manualToggle">✏ ばんごうで いれる</button>
+        </div>
+        <input id="photoIn" type="file" accept="image/*" capture="environment" class="hide">
+        <div class="row manual hide" id="manualRow">
+          <input class="jan" id="janIn" inputmode="numeric" autocomplete="off" maxlength="13" placeholder="4901234567894" aria-label="JANコード">
+          <button class="btn" type="button" data-act="manualAdd">いれる</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h2 class="big" id="cCount">わたしの でんしゃ</h2>
+        <div class="cards" id="cList"></div>
+        <p class="note">もてる でんしゃは 10だいまで。11だいめを とると、いちばん ふるい でんしゃが きえるよ。</p>
+      </div>
+      <details class="panel adult" id="adult">
+        <summary>おとなの かたへ（ほぞん・バックアップ）</summary>
+        <div class="adultBody">
+          <p>あつめた でんしゃは、この スマホの ブラウザの 中だけに ほぞん しています。サーバーには のこりません。</p>
+          <p>iPhone の Safari は、7日 つかわないと ほぞんした データを けす ことが あります。<b>ホームがめんに ついか</b>して、そこから ひらくと きえにくく なります。ホームがめんの アプリと Safari では、ほぞん場所が べつです。</p>
+          <p class="row"><button class="btn sub small" type="button" data-act="homeHelp">ホームがめんへの ついかの しかた</button></p>
+          <h3>バックアップ</h3>
+          <p>でんしゃの ばんごう（JANコード）を コピーして、メモなどに とって おけます。べつの スマホや、ホームがめんの アプリに うつす ときにも つかえます。試作品の「ばんごうを コピー」で とった ものも つかえます。</p>
+          <p class="row"><button class="btn sub small" type="button" data-act="backupCopy">ばんごうを コピー</button></p>
+          <textarea id="restoreIn" rows="3" placeholder="ここに ばんごうを はりつけ" aria-label="バックアップの ばんごう"></textarea>
+          <p class="row"><button class="btn sub small" type="button" data-act="restore">はりつけた ばんごうで もどす</button></p>
+          <p class="note" id="adultMsg"></p>
+          <p class="note">けいしきめいと さいこうそくどは じつざいの でんしゃの もの（えいぎょう さいこうそくど）です。えと いろは この ゲームようの かんたんな イメージです。ばーじょん <span id="ver"></span></p>
+        </div>
+      </details>
+    </section>
+
+    <!-- ===== たたかう：メニュー ===== -->
+    <section id="vMenu" class="view hide">
+      <div class="panel">
+        <label class="lbl" for="nameIn">なまえ（なくても いいよ）</label>
+        <input id="nameIn" class="text" maxlength="8" autocomplete="off" placeholder="なまえ">
+      </div>
+      <div class="panel stack">
+        <button class="btn huge red" type="button" data-act="create">🏠 へやを つくる</button>
+        <button class="btn huge blue" type="button" data-act="joinStart">🚪 へやに はいる</button>
+        <p class="msg" id="mMsg" role="status" aria-live="polite"></p>
+        <p class="note center">ふたりで あそぶ ときは、ひとりが へやを つくって、もうひとりが その ばんごうで はいってね。</p>
+        <button class="btn sub" type="button" data-act="cpu">🤖 ひとりで れんしゅう</button>
+      </div>
+      <details class="panel" open>
+        <summary>あそびかた</summary>
+        <ol class="howto">
+          <li>あつめた でんしゃから <b>5だい</b> えらぶよ。しんかんせんは 1だいまで。</li>
+          <li>ふたりとも、たたかわせる でんしゃを 1だい タップ。あいてが どれを えらんだかは、ふたりが えらぶまで ひみつ。</li>
+          <li>でんしゃの <b>じゃんけん</b>で しょうぶ！ かつと、じぶんの そくどの <b>2ばい</b>の こうげき。かった でんしゃは ノーダメージ。</li>
+          <li>あいこは、おたがいに じぶんの そくどぶんの こうげき。</li>
+          <li>そくどが 0 に なると うごけなく なるよ。あいての 5だいを ぜんぶ とめたら かち！</li>
+        </ol>
+        <p class="note">あいての でんしゃの じゃんけんの てと そくどは、いつでも みえるよ。どれを だしてくるか よそう しよう！</p>
+      </details>
+    </section>
+
+    <!-- ===== へやを つくった ===== -->
+    <section id="vHost" class="view hide">
+      <div class="panel center">
+        <p class="big">へやの ばんごう</p>
+        <div class="codebox" id="hostCode" aria-live="polite"></div>
+        <p class="big2">あいてに この ばんごうを<br>おしえてね</p>
+        <div class="waitTrain" aria-hidden="true"><div class="wt"></div></div>
+        <p class="note">あいてが はいると、でんしゃ えらびに すすむよ。</p>
+        <button class="btn sub" type="button" data-act="leave">やめる</button>
+      </div>
+    </section>
+
+    <!-- ===== へやに はいる ===== -->
+    <section id="vJoin" class="view hide">
+      <div class="panel center">
+        <p class="big">へやの ばんごうを いれてね</p>
+        <div class="codebox" id="joinCode"></div>
+        <div class="pad" id="pad">
+          <button type="button" data-act="key" data-k="1">1</button><button type="button" data-act="key" data-k="2">2</button><button type="button" data-act="key" data-k="3">3</button>
+          <button type="button" data-act="key" data-k="4">4</button><button type="button" data-act="key" data-k="5">5</button><button type="button" data-act="key" data-k="6">6</button>
+          <button type="button" data-act="key" data-k="7">7</button><button type="button" data-act="key" data-k="8">8</button><button type="button" data-act="key" data-k="9">9</button>
+          <button type="button" data-act="key" data-k="del" class="del" aria-label="ひともじ けす">⌫</button><button type="button" data-act="key" data-k="0">0</button><button type="button" data-act="joinGo" class="go" id="joinGo" disabled>はいる</button>
+        </div>
+        <p class="msg err" id="jMsg" role="status" aria-live="polite"></p>
+        <button class="btn sub" type="button" data-act="toMenu">もどる</button>
+      </div>
+    </section>
+
+    <!-- ===== でんしゃ えらび ===== -->
+    <section id="vTeam" class="view hide">
+      <div class="roomBar" id="teamBar"></div>
+      <div class="panel" id="teamPick">
+        <h2 class="big">たたかう でんしゃを えらぼう <span class="badge" id="tCount">0/5</span></h2>
+        <p class="note tight" id="tNote">5だい えらんでね。しんかんせんは 1だいまで。</p>
+        <div class="cards pick" id="tList"></div>
+        <p class="msg err" id="tMsg" role="status" aria-live="polite"></p>
+      </div>
+      <div class="panel center hide" id="teamWait">
+        <p class="big">✔ じゅんび OK！</p>
+        <div class="mini" id="teamMine"></div>
+        <p class="big2" id="teamWaitMsg">あいてを まってるよ…</p>
+        <div class="waitTrain" aria-hidden="true"><div class="wt"></div></div>
+        <button class="btn sub" type="button" data-act="unsetTeam" id="unsetBtn">えらびなおす</button>
+      </div>
+      <div class="dock" id="teamDock">
+        <button class="btn sub" type="button" data-act="autoTeam">おまかせ</button>
+        <button class="btn go" type="button" data-act="setTeam" id="setTeamBtn" disabled>けってい！</button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ===== たいせん（全画面） ===== -->
+<section id="vBattle" class="hide" aria-label="たいせん">
+  <div class="bwrap">
+    <div class="bTop" id="bTop"></div>
+    <div class="bOppHead" id="bOppHead"></div>
+    <div class="bOpp" id="bOpp"></div>
+    <div class="bMid" id="bMid"></div>
+    <div class="bMine" id="bMine"></div>
+  </div>
+</section>
+
+<!-- ===== カメラ ===== -->
+<div id="scanLayer" class="layer hide" role="dialog" aria-label="バーコードを よみとる">
+  <video id="video" playsinline muted autoplay></video>
+  <div class="scanUI">
+    <p class="scanMsg" id="scanMsg">バーコードを わくの なかに いれてね</p>
+    <div class="guide"><i></i></div>
+    <p class="scanHint" id="scanHint">ちかすぎると ピントが あわないよ。すこし はなしてね</p>
+    <div class="row center">
+      <button class="btn sub" type="button" data-act="scanStop">やめる</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== ゲット！ ===== -->
+<div id="getLayer" class="layer dim hide" role="dialog" aria-label="でんしゃ ゲット">
+  <div class="getBox" id="getBox"></div>
+</div>
+
+<!-- ===== しょうぶ おわり・おしらせ ===== -->
+<div id="dlgLayer" class="layer dim hide" role="dialog" aria-modal="true">
+  <div class="dlg" id="dlg"></div>
+</div>
+
+<div id="netBar" class="netBar hide" role="status">📡 つうしん ちゅう…</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<noscript><p class="panel">この ゲームは JavaScript を つかいます。</p></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

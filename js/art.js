@@ -1,0 +1,41 @@
+// でんしゃの え（SVG）。形（sh）ごとに かきわける。試作品と 同じ え。
+// flip=true で 左むきに する（あいての でんしゃ）。
+
+export function trainSVG(t, flip = false) {
+  const c = t.c1, s = t.c2 === t.c1 ? '#ffd23f' : t.c2;
+  const win = (x0, n, y = 34, w = 18, g = 8) => Array.from({length: n}, (_, i) =>
+    `<rect x="${x0 + i * (w + g)}" y="${y}" width="${w}" height="14" rx="3" fill="#cfe9ff" stroke="#14213a" stroke-width="2"/>`).join('');
+  const wh = (xs, r = 8, col = '#333') => xs.map(x =>
+    `<circle cx="${x}" cy="76" r="${r}" fill="${col}" stroke="#111" stroke-width="2"/><circle cx="${x}" cy="76" r="${r / 3}" fill="#bbb"/>`).join('');
+  const panto = x => `<path d="M${x - 12} 20 L${x} 6 L${x + 12} 20 M${x - 16} 6 H${x + 16}" stroke="#333" stroke-width="3" fill="none"/>`;
+  let b = '';
+  switch (t.sh) {
+    case 'tram':
+      b = panto(120) + `<rect x="60" y="20" width="120" height="52" rx="16" fill="${c}" stroke="#14213a" stroke-width="3"/><rect x="60" y="56" width="120" height="8" fill="${s}"/>${win(72, 4)}` + wh([88, 152]);
+      break;
+    case 'sl':
+      b = `<rect x="40" y="12" width="14" height="22" fill="#222"/><rect x="34" y="8" width="26" height="8" rx="2" fill="#222"/><rect x="24" y="34" width="120" height="34" rx="16" fill="#2a2a2a" stroke="#000" stroke-width="3"/><rect x="140" y="18" width="70" height="52" rx="4" fill="${c}" stroke="#14213a" stroke-width="3"/><rect x="156" y="28" width="38" height="16" rx="3" fill="#cfe9ff" stroke="#14213a" stroke-width="2"/><rect x="24" y="58" width="186" height="5" fill="${s}"/>` + wh([60, 100], 12, '#c0392b') + wh([178], 9);
+      break;
+    case 'freight':
+      b = `<rect x="14" y="26" width="64" height="44" rx="6" fill="${c}" stroke="#14213a" stroke-width="3"/><rect x="22" y="34" width="22" height="14" rx="3" fill="#cfe9ff" stroke="#14213a" stroke-width="2"/>${panto(46)}<rect x="84" y="30" width="66" height="40" fill="${s}" stroke="#14213a" stroke-width="3"/><rect x="156" y="30" width="66" height="40" fill="#8a96a8" stroke="#14213a" stroke-width="3"/>` + wh([30, 62, 100, 134, 172, 206], 7);
+      break;
+    case 'ltd':
+      b = panto(110) + `<path d="M22 20 H170 Q222 30 226 70 H22Z" fill="${c}" stroke="#14213a" stroke-width="3"/><rect x="22" y="54" width="200" height="7" fill="${s}"/>${win(34, 5)}<path d="M180 28 Q206 34 212 48 H184Z" fill="#cfe9ff" stroke="#14213a" stroke-width="2"/>` + wh([50, 80, 160, 190]);
+      break;
+    case 'bullet':
+      b = `<path d="M10 24 H140 Q200 26 234 66 Q236 70 228 70 H10Z" fill="#f4f6fa" stroke="#14213a" stroke-width="3"/><path d="M10 52 H170 Q210 54 232 66 H10Z" fill="${c}"/><path d="M160 30 Q190 34 204 48 H168Z" fill="#14213a"/>${win(22, 6, 32, 14, 6)}` + wh([36, 62, 130, 156], 7);
+      break;
+    case 'van':
+      b = `<path d="M18 70 V44 Q20 26 46 22 H170 Q196 24 214 46 L224 54 V70Z" fill="${c}" stroke="#14213a" stroke-width="3"/><path d="M52 30 H112 V48 H44Z M120 30 H166 Q186 32 200 48 H120Z" fill="#cfe9ff" stroke="#14213a" stroke-width="2"/><rect x="212" y="54" width="12" height="6" fill="#ffd23f"/><path d="M24 58 H210" stroke="#fff" stroke-opacity=".45" stroke-width="4"/>` + wh([62, 180], 13, '#222');
+      break;
+    case 'hatch':
+      b = `<path d="M24 70 V50 Q26 40 50 36 L84 20 H150 Q170 22 196 40 L218 48 V70Z" fill="${c}" stroke="#14213a" stroke-width="3"/><path d="M90 26 H126 V44 H66Z M134 26 H150 Q164 28 182 44 H134Z" fill="#cfe9ff" stroke="#14213a" stroke-width="2"/><rect x="206" y="52" width="12" height="6" fill="#ffd23f"/><path d="M30 58 H204" stroke="#fff" stroke-opacity=".45" stroke-width="4"/>` + wh([66, 176], 13, '#222');
+      break;
+    default: // box（つうきん でんしゃ）
+      b = panto(70) + panto(170) + `<rect x="16" y="20" width="208" height="52" rx="8" fill="${c}" stroke="#14213a" stroke-width="3"/><rect x="16" y="54" width="208" height="8" fill="${s}"/>${win(28, 7, 30, 16, 12)}<rect x="196" y="28" width="20" height="26" rx="3" fill="#cfe9ff" stroke="#14213a" stroke-width="2"/>` + wh([44, 74, 166, 196]);
+  }
+  const ground = t.car
+    ? '<rect x="0" y="86" width="240" height="6" fill="#555"/><path d="M10 89 H230" stroke="#fff" stroke-width="1.5" stroke-dasharray="14 10"/>'
+    : '<rect x="0" y="85" width="240" height="4" fill="#888"/>';
+  return `<svg class="tsvg" viewBox="0 0 240 92" role="img" aria-label="${t.name}">${ground}<g${flip ? ' transform="translate(240 0) scale(-1 1)"' : ''}>${b}</g></svg>`;
+}
