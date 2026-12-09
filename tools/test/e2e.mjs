@@ -1,0 +1,411 @@
+// 画面の テスト（本物の ブラウザで 2台の スマホを まねて あそぶ）。
+// Firebase エミュレーターの 上で うごかす：  cd tools && npm run test:e2e
+//   node tools/test/e2e.mjs [cpu|online|scan|layout|all]   （エミュレーターが いるのは online）
+import {createRequire} from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import {execFileSync} from 'node:child_process';
+import assert from 'node:assert/strict';
+import {serve} from './serve.mjs';
+
+const require = createRequire(import.meta.url);
+let pw;
+try { pw = require('playwright'); } catch (e) { pw = require('/opt/node-tools/node_modules/playwright'); }
+const {chromium} = pw;
+
+const ROOT = path.resolve(new URL('../..', import.meta.url).pathname);
+const OUT = path.join(ROOT, 'tools', 'test-results');
+fs.mkdirSync(OUT, {recursive: true});
+const SDK_DIR = [path.join(ROOT, 'tools', 'node_modules', 'firebase'), '/home/user/devtools/node_modules/firebase'].find(d => fs.existsSync(d));
+const PORT = 8080;
+const BASE = `http://127.0.0.1:${PORT}/`;
+const SE = {width: 375, height: 553};   // iPhone SE（第3世代）の Safari で 見える はんい
+const only = process.argv[2] || 'all';
+const log = (...a) => console.log('•', ...a);
+
+// 正しい JAN を つくる
+function jan(body12) { let s = 0; [...body12].reverse().forEach((v, i) => s += v * (i % 2 ? 1 : 3)); return body12 + (10 - s % 10) % 10; }
+const COLLECTION_A = ['490000000001', '490000000002', '490000000003', '490000000004', '490000000005', '490000000006', '490000000007'].map(jan);
+const COLLECTION_B = ['450000000011', '450000000012', '450000000013', '450000000014', '450000000015', '450000000016'].map(jan);
+
+async function newPhone(browser, {collection = [], name = '', size = SE, extra = {}} = {}) {
+  const ctx = await browser.newContext({viewport: size, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: 'ja-JP', ...extra});
+  await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  await ctx.route(/www\.gstatic\.com\/firebasejs\/13\.4\.0\/(.+\.js)$/, r => {
+    const f = path.join(SDK_DIR, new URL(r.request().url()).pathname.split('/').pop());
+    r.fulfill({path: f, contentType: 'text/javascript'});
+  });
+  await ctx.addInitScript(([col, nm]) => {
+    if (!localStorage.getItem('densha-seeded')) {
+      localStorage.setItem('densha-collect-v1', JSON.stringify(col.map((j, i) => ({jan: j, at: i}))));
+      if (nm) localStorage.setItem('densha-name', nm);
+      localStorage.setItem('densha-seeded', '1');
+    }
+  }, [collection, name]);
+  const page = await ctx.newPage();
+  page.errors = [];
+  page.on('pageerror', e => page.errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED|ERR_ABORTED|fonts/.test(m.text())) page.errors.push(m.text()); });
+  return page;
+}
+
+const state = page => page.evaluate(() => { const d = window.__densha; return {view: d.app.view, status: d.app.rs && d.app.rs.status, phase: d.B.phase, shown: d.B.shown, game: d.app.rs && d.app.rs.game}; });
+
+// たいせん画面が 1画面に おさまって いるか
+async function checkFit(page, label) {
+  const r = await page.evaluate(() => {
+    const mine = document.getElementById('bMine').getBoundingClientRect();
+    const cards = [...document.querySelectorAll('#bMine .card')].map(c => c.getBoundingClientRect());
+    const opp = [...document.querySelectorAll('#bOpp .oc')].map(c => c.getBoundingClientRect());
+    const over = el => el.scrollWidth > el.clientWidth + 1;
+    return {
+      vh: innerHeight, vw: innerWidth, mineBottom: mine.bottom,
+      minCardH: Math.min(...cards.map(c => c.height)), minCardW: Math.min(...cards.map(c => c.width)),
+      oppBottom: Math.max(...opp.map(c => c.bottom)), docScroll: document.scrollingElement.scrollHeight,
+      hOverflow: [...document.querySelectorAll('#vBattle *')].some(el => el.getBoundingClientRect().right > innerWidth + 1),
+      topOverflow: over(document.getElementById('bTop')),
+    };
+  });
+  log(`${label}: 画面 ${r.vw}x${r.vh}, じぶんの でんしゃの 下はし ${r.mineBottom.toFixed(0)}px, いちばん ちいさい カード ${r.minCardW.toFixed(0)}x${r.minCardH.toFixed(0)}px`);
+  assert.ok(r.mineBottom <= r.vh + 0.5, `${label}: はみだし ${r.mineBottom} > ${r.vh}`);
+  assert.ok(r.minCardH >= 60, `${label}: カードが ひくすぎる ${r.minCardH}`);
+  assert.ok(!r.hOverflow, `${label}: よこに はみだし`);
+  return r;
+}
+
+// たいせんを さいごまで（どちらも うごける でんしゃから でたらめに えらぶ）
+async function playToEnd(pages, {onRound} = {}) {
+  let rounds = 0;
+  for (;;) {
+    // どの スマホも「えらべる」か「おわり」に なるまで まつ
+    await Promise.all(pages.map(p => p.waitForFunction(() => {
+      const d = window.__densha;
+      return d.B.phase === 'over' || (d.B.phase === 'choose' && document.querySelector('#bMine button.card:not([disabled])'));
+    }, null, {timeout: 30000})));
+    const st = await Promise.all(pages.map(state));
+    if (st.every(s => s.phase === 'over')) return rounds;
+    assert.ok(st.every(s => s.phase === 'choose'), 'ずれ: ' + JSON.stringify(st));
+    const shown = st[0].shown;
+    for (const p of pages) {
+      const cards = await p.$$('#bMine button.card:not([disabled])');
+      await cards[Math.floor(Math.random() * cards.length)].click();
+    }
+    rounds++;
+    if (onRound) await onRound(rounds);
+    await Promise.all(pages.map(p => p.waitForFunction(n => { const d = window.__densha; return d.B.shown > n || d.B.phase === 'over'; }, shown, {timeout: 30000})));
+  }
+}
+
+// しょうぶの ようすを うつす（みせあいが はじまって 少し たってから）
+async function shotReveal(page, name) {
+  await page.waitForFunction(() => ['reveal', 'over'].includes(window.__densha.B.phase), null, {timeout: 15000});
+  await page.waitForTimeout(1300);
+  await page.screenshot({path: path.join(OUT, name)});
+}
+
+async function readHP(page) {
+  return page.evaluate(() => ({
+    mine: [...document.querySelectorAll('#bMine .card .n')].map(e => e.textContent.split('/')[0]),
+    opp: [...document.querySelectorAll('#bOpp .oc .v')].map(e => e.textContent),
+    result: document.querySelector('#dlg .result') && document.querySelector('#dlg .result').textContent,
+  }));
+}
+
+// ───── 1. コンピューターと れんしゅう ─────
+async function testCpu(browser) {
+  log('れんしゅう（コンピューター）');
+  const page = await newPhone(browser, {collection: COLLECTION_A.slice(0, 3)});
+  await page.goto(BASE + '?test');
+  await page.click('#tabs [data-tab=menu]');
+  await page.click('[data-act=cpu]');
+  await page.waitForSelector('#vTeam:not(.hide)');
+  // 3だい しか ないので おためし 2だいが はいり、5だい えらばれて いる
+  assert.equal(await page.textContent('#tCount'), '5/5');
+  assert.equal(await page.$$eval('#tList .tag.try', e => e.length), 2);
+  await page.screenshot({path: path.join(OUT, 'cpu-team.png')});
+  await page.click('#setTeamBtn');
+  await page.waitForSelector('#vBattle:not(.hide)');
+  await page.waitForTimeout(400);
+  await page.screenshot({path: path.join(OUT, 'cpu-intro.png')});
+  let shot = false;
+  const rounds = await playToEnd([page], {onRound: async n => {
+    if (n === 1 && !shot) { shot = true; await shotReveal(page, 'cpu-reveal.png'); }
+  }});
+  await page.waitForSelector('#dlgLayer:not(.hide) .result');
+  await page.waitForTimeout(900);
+  await page.screenshot({path: path.join(OUT, 'cpu-over.png')});
+  const hp = await readHP(page);
+  log(`  ${rounds}かいで おわり：${hp.result}`);
+  assert.ok(/かち|まけ|ひきわけ/.test(hp.result));
+  // もういちど → でんしゃ えらびに もどり、前の チームが えらばれて いる
+  await page.click('#dlg button:has-text("もういちど")');
+  await page.waitForSelector('#vTeam:not(.hide)');
+  assert.equal(await page.textContent('#tCount'), '5/5');
+  await page.click('[data-act=leaveAsk]');
+  await page.click('#dlg button:has-text("でる")');
+  await page.waitForSelector('#vMenu:not(.hide)');
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+}
+
+// ───── 2. スマホ2台で たいせん（エミュレーター） ─────
+async function testOnline(browser) {
+  log('スマホ2台で たいせん（Firebase エミュレーター）');
+  const A = await newPhone(browser, {collection: COLLECTION_A, name: 'たろう'});
+  const Bp = await newPhone(browser, {collection: COLLECTION_B, name: 'はなこ'});
+  await A.goto(BASE + '?emu=1');
+  await Bp.goto(BASE + '?emu=1');
+  // A：へやを つくる
+  await A.click('#tabs [data-tab=menu]');
+  await A.click('[data-act=create]');
+  await A.waitForSelector('#vHost:not(.hide) #hostCode span', {timeout: 20000});
+  const code = (await A.textContent('#hostCode')).trim();
+  assert.match(code, /^[1-9]\d\d$/);
+  log('  へやの ばんごう', code);
+  await A.screenshot({path: path.join(OUT, 'online-host.png')});
+  // B：まちがった ばんごう → ない
+  await Bp.click('#tabs [data-tab=menu]');
+  await Bp.click('[data-act=joinStart]');
+  const wrong = code === '999' ? '998' : '999';
+  for (const d of wrong) await Bp.click(`#pad [data-k="${d}"]`);
+  await Bp.click('#joinGo');
+  await Bp.waitForFunction(() => /ない/.test(document.getElementById('jMsg').textContent), null, {timeout: 15000});
+  for (let i = 0; i < 3; i++) await Bp.click('#pad [data-k=del]');
+  for (const d of code) await Bp.click(`#pad [data-k="${d}"]`);
+  await Bp.screenshot({path: path.join(OUT, 'online-join.png')});
+  await Bp.click('#joinGo');
+  await Promise.all([A, Bp].map(p => p.waitForSelector('#vTeam:not(.hide)', {timeout: 15000})));
+  assert.match(await A.textContent('#teamBar'), /はなこ/);
+  assert.match(await Bp.textContent('#teamBar'), /たろう/);
+  // 3人目は はいれない
+  const C = await newPhone(browser, {collection: []});
+  await C.goto(BASE + '?emu=1');
+  await C.click('#tabs [data-tab=menu]');
+  await C.click('[data-act=joinStart]');
+  for (const d of code) await C.click(`#pad [data-k="${d}"]`);
+  await C.click('#joinGo');
+  await C.waitForFunction(() => /いっぱい/.test(document.getElementById('jMsg').textContent), null, {timeout: 15000});
+  await C.context().close();
+  // でんしゃ えらび：A は 7だい から 5だい、B は おまかせ
+  const nCards = await A.$$eval('#tList .tc', e => e.length);
+  assert.equal(nCards, 7);
+  let picked = 0;
+  for (let k = 1; k <= nCards && picked < 5; k++) {
+    await A.click(`#tList .tc:nth-child(${k})`);
+    picked = Number((await A.textContent('#tCount')).split('/')[0]);
+  }
+  assert.equal(picked, 5);
+  await Bp.click('[data-act=autoTeam]');
+  await A.screenshot({path: path.join(OUT, 'online-team.png')});
+  await Bp.click('#setTeamBtn');
+  await Bp.waitForSelector('#teamWait:not(.hide)');
+  assert.match(await A.textContent('#teamBar'), /じゅんび OK/);
+  // B が えらびなおして、また けってい
+  await Bp.click('#unsetBtn');
+  await Bp.waitForSelector('#teamPick:not(.hide)');
+  await Bp.click('#setTeamBtn');
+  await A.click('#setTeamBtn');
+  await Promise.all([A, Bp].map(p => p.waitForSelector('#vBattle:not(.hide)', {timeout: 15000})));
+  // 1回目：A だけ えらぶ → B の 画面には「えらんだよ」だけ、どれかは わからない
+  await Promise.all([A, Bp].map(p => p.waitForFunction(() => window.__densha.B.phase === 'choose', null, {timeout: 10000})));
+  await checkFit(A, 'たいせん画面（iPhone SE）');
+  await A.click('#mc0');
+  await Bp.waitForFunction(() => /えらんだよ/.test(document.getElementById('bInfo').textContent), null, {timeout: 10000});
+  // B の 手もとに とどいて いる データを ぜんぶ しらべる
+  const leak = await Bp.evaluate(() => {
+    const {app} = window.__densha;
+    const raw = app.room.raw, g = raw.g[raw.game], r1 = (g.r || {})[1] || {};
+    return {
+      cur: Object.keys(app.rs.cur).sort(),
+      reveals: Object.keys(r1.s || {}).length,
+      commits: Object.values(r1.c || {}),
+      marked: document.querySelectorAll('#bOpp .sel, #bOpp .pick').length,
+    };
+  });
+  assert.deepEqual(leak.cur, ['lost', 'myCommitted', 'myPick', 'oppCommitted', 'round']);
+  assert.equal(leak.reveals, 0, 'まだ だれも ばんごうを みせて いない はず');
+  assert.ok(leak.commits.length === 1 && /^[0-9a-f]{64}$/.test(leak.commits[0]), 'とどくのは ハッシュだけの はず');
+  assert.equal(leak.marked, 0, 'あいての えらびが 画面に でている');
+  log('  あいての えらびは かくれている（ハッシュだけ とどく）');
+  await A.screenshot({path: path.join(OUT, 'online-picked.png')});
+  await Bp.screenshot({path: path.join(OUT, 'online-opp-picked.png')});
+  // A は えらびなおせる
+  await A.click('#mc1');
+  await A.waitForFunction(() => document.getElementById('mc1').classList.contains('sel'));
+
+  // とちゅうで B が よみこみなおしても もどれる
+  let reloaded = false;
+  const rounds = await playToEnd([A, Bp], {onRound: async n => {
+    if (n === 2 && !reloaded) {
+      reloaded = true;
+      await shotReveal(A, 'online-reveal.png');
+    }
+    if (n === 3 && reloaded === true) {
+      reloaded = 'done';
+      await Bp.waitForFunction(() => window.__densha.B.phase !== 'choose', null, {timeout: 15000});
+      await Bp.reload();
+      await Bp.waitForSelector('#vBattle:not(.hide)', {timeout: 20000});
+      log('  よみこみなおし → たいせんに もどれた');
+    }
+  }});
+  await Promise.all([A, Bp].map(p => p.waitForSelector('#dlgLayer:not(.hide) .result', {timeout: 15000})));
+  const [ha, hb] = await Promise.all([readHP(A), readHP(Bp)]);
+  log(`  ${rounds}かいで おわり：A「${ha.result}」 B「${hb.result}」`);
+  assert.deepEqual(ha.mine, hb.opp, 'A の でんしゃの のこりが 2台で ちがう');
+  assert.deepEqual(ha.opp, hb.mine, 'B の でんしゃの のこりが 2台で ちがう');
+  const pair = ha.result + '/' + hb.result;
+  assert.ok(['🏆 かち！/まけ…', 'まけ…/🏆 かち！', 'ひきわけ！/ひきわけ！'].includes(pair), pair);
+  await A.waitForTimeout(900);
+  await A.screenshot({path: path.join(OUT, 'online-over.png')});
+
+  // もういちど（2人とも）→ でんしゃ えらびに もどる → また たいせん
+  await A.click('#dlg button:has-text("もういちど")');
+  await A.waitForFunction(() => /まってる/.test(document.getElementById('dlg').textContent));
+  await Bp.waitForFunction(() => /もういちど/.test(document.getElementById('dlg').textContent));
+  await Bp.click('#dlg button:has-text("もういちど")');
+  await Promise.all([A, Bp].map(p => p.waitForSelector('#vTeam:not(.hide)', {timeout: 15000})));
+  assert.equal(await A.textContent('#tCount'), '5/5');
+  const g = await state(A);
+  assert.equal(g.game, 2);
+  await A.click('#setTeamBtn'); await Bp.click('#setTeamBtn');
+  await Promise.all([A, Bp].map(p => p.waitForSelector('#vBattle:not(.hide)', {timeout: 15000})));
+  // A が やめる → B に しらせが でる
+  await A.waitForFunction(() => window.__densha.B.phase === 'choose', null, {timeout: 10000});
+  await A.click('[data-act=quitAsk]');
+  await A.click('#dlg button.red');
+  await A.waitForSelector('#vMenu:not(.hide)');
+  await Bp.waitForFunction(() => /でたよ/.test(document.getElementById('dlg').textContent), null, {timeout: 15000});
+  await Bp.click('#dlg button');
+  await Bp.waitForSelector('#vMenu:not(.hide)');
+  // へやは けされて いる（2人とも でた）
+  await A.waitForTimeout(500);
+  const left = await A.evaluate(async c => {
+    const D = await import('https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js');
+    const {getApp} = await import('https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js');
+    try { return (await D.get(D.ref(D.getDatabase(getApp()), 'rooms/' + c))).val(); } catch (e) { return 'err ' + e.message; }
+  }, code);
+  assert.equal(left, null, 'へやが のこって いる: ' + JSON.stringify(left));
+  assert.deepEqual(A.errors, []); assert.deepEqual(Bp.errors, []);
+  await A.context().close(); await Bp.context().close();
+}
+
+// ───── 3. バーコードを よむ（しゃしん・カメラ） ─────
+const EAN_L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011'];
+const EAN_G = ['0100111', '0110011', '0011011', '0100001', '0011101', '0111001', '0000101', '0010001', '0001001', '0010111'];
+const EAN_R = ['1110010', '1100110', '1101100', '1000010', '1011100', '1001110', '1010000', '1000100', '1001000', '1110100'];
+const PARITY = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL'];
+function eanBits(code) {
+  const d = [...code].map(Number);
+  let b = '101';
+  for (let i = 1; i <= 6; i++) b += (PARITY[d[0]][i - 1] === 'L' ? EAN_L : EAN_G)[d[i]];
+  b += '01010';
+  for (let i = 7; i <= 12; i++) b += EAN_R[d[i]];
+  return b + '101';
+}
+// しょうひんの はこに バーコードが ついた ような 画像（PNG）を ブラウザで かく
+async function barcodePNG(page, code, {w = 1280, h = 720, mod = 4, angle = 0, blur = 0} = {}) {
+  const bits = eanBits(code);
+  const data = await page.evaluate(({bits, code, w, h, mod, angle, blur}) => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    g.fillStyle = '#c8a46a'; g.fillRect(0, 0, w, h);               // だんボール色
+    g.fillStyle = '#fff'; g.fillRect(w * .1, h * .1, w * .8, h * .8); // ラベル
+    g.fillStyle = '#333'; g.font = 'bold 40px sans-serif'; g.fillText('おいしい おかし', w * .14, h * .2);
+    g.save(); g.translate(w / 2, h * .55); g.rotate(angle * Math.PI / 180);
+    if (blur) g.filter = `blur(${blur}px)`;
+    const bw = bits.length * mod, bh = mod * 40;
+    g.fillStyle = '#fff'; g.fillRect(-bw / 2 - 12 * mod, -bh / 2 - 6 * mod, bw + 24 * mod, bh + 18 * mod);
+    g.fillStyle = '#000';
+    [...bits].forEach((b, i) => { if (b === '1') g.fillRect(-bw / 2 + i * mod, -bh / 2, mod, bh); });
+    g.font = `${mod * 6}px monospace`; g.textAlign = 'center'; g.fillText(code, 0, bh / 2 + mod * 8);
+    g.restore();
+    return c.toDataURL('image/png');
+  }, {bits, code, w, h, mod, angle, blur});
+  return Buffer.from(data.split(',')[1], 'base64');
+}
+
+async function testScan(browser) {
+  log('バーコードを よむ');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'densha-'));
+  const page = await newPhone(browser, {collection: []});
+  await page.goto(BASE + '?test');
+  // しゃしんから（少し かたむいて、ぼやけた もの も）
+  const cases = [['4901234567894', {}], ['4549660000003', {angle: 8, blur: 1.2}], ['4512345678906', {mod: 3, angle: -6}]];
+  for (const [code, opt] of cases) {
+    const f = path.join(tmp, code + '.png');
+    fs.writeFileSync(f, await barcodePNG(page, jan(code.slice(0, 12)), opt));
+    await page.setInputFiles('#photoIn', f);
+    await page.waitForSelector('#getLayer:not(.hide)', {timeout: 20000});
+    const nm = await page.textContent('#getBox .nm');
+    log(`  しゃしん ${jan(code.slice(0, 12))} ${JSON.stringify(opt)} → ${nm}`);
+    if (code === cases[0][0]) await page.screenshot({path: path.join(OUT, 'scan-get.png')});
+    await page.click('#getBox button');
+  }
+  // 同じ ものは 2かい とれない
+  await page.setInputFiles('#photoIn', path.join(tmp, cases[0][0] + '.png'));
+  await page.waitForFunction(() => /もって いる/.test(document.getElementById('cMsg').textContent), null, {timeout: 20000});
+  assert.equal(await page.$$eval('#cList .tc', e => e.length), 3);
+  await page.context().close();
+
+  // カメラ（ニセの カメラに バーコードの 動画を ながす）
+  const code = jan('491234567890');
+  const helper = await newPhone(browser);
+  await helper.goto(BASE + '?test');
+  const png = path.join(tmp, 'cam.png');
+  fs.writeFileSync(png, await barcodePNG(helper, code, {w: 1280, h: 720, mod: 5, angle: 3}));
+  await helper.context().close();
+  const y4m = path.join(tmp, 'cam.y4m');
+  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-loop', '1', '-i', png, '-t', '2', '-r', '10', '-pix_fmt', 'yuv420p', y4m]);
+  const camBrowser = await chromium.launch({args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${y4m}`]});
+  const cam = await newPhone(camBrowser, {extra: {permissions: ['camera']}});
+  await cam.goto(BASE + '?test');
+  await cam.click('[data-act=scan]');
+  await cam.waitForTimeout(1500);
+  await cam.screenshot({path: path.join(OUT, 'scan-camera.png')});
+  await cam.waitForSelector('#getLayer:not(.hide)', {timeout: 20000});
+  const camVideo = await cam.evaluate(() => !!document.getElementById('video').srcObject);
+  assert.equal(camVideo, false, 'カメラが とまって いない');
+  log(`  カメラ ${code} → ${await cam.textContent('#getBox .nm')}`);
+  assert.deepEqual(cam.errors, []);
+  await camBrowser.close();
+}
+
+// ───── 4. いろいろな 画面の 大きさ ─────
+async function testLayout(browser) {
+  log('画面の 大きさ');
+  const sizes = [['iPhone SE Safari', {width: 375, height: 553}], ['iPhone SE ホーム画面', {width: 375, height: 647}], ['小さい Android', {width: 360, height: 560}],
+    ['iPhone 15', {width: 393, height: 659}], ['iPad', {width: 820, height: 1100}], ['横むき', {width: 667, height: 375}]];
+  for (const [label, size] of sizes) {
+    const page = await newPhone(browser, {collection: COLLECTION_A, size});
+    await page.goto(BASE + '?test');
+    await page.click('#tabs [data-tab=menu]');
+    await page.click('[data-act=cpu]');
+    await page.waitForSelector('#vTeam:not(.hide)');
+    await page.click('[data-act=autoTeam]');
+    await page.click('#setTeamBtn');
+    await page.waitForFunction(() => window.__densha.B.phase === 'choose', null, {timeout: 10000});
+    const file = label.replace(/\s/g, '_');
+    await checkFit(page, label);
+    await page.screenshot({path: path.join(OUT, `layout-${file}.png`)});
+    await page.context().close();
+  }
+}
+
+const server = await serve(ROOT, PORT);
+const browser = await chromium.launch();
+let failed = false;
+try {
+  if (only === 'all' || only === 'cpu') await testCpu(browser);
+  if (only === 'all' || only === 'layout') await testLayout(browser);
+  if (only === 'all' || only === 'scan') await testScan(browser);
+  if (only === 'all' || only === 'online') await testOnline(browser);
+  log('ぜんぶ OK');
+} catch (e) {
+  failed = true;
+  console.error('✗ しっぱい:', e);
+} finally {
+  await browser.close();
+  server.close();
+}
+process.exit(failed ? 1 : 0);
