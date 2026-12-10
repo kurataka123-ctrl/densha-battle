@@ -133,7 +133,7 @@ export const SE = {
 // ───────── BGM ─────────
 // audio/ に ファイルが ない ときは、BGM の ボタンを かくして なにも しない
 export const BGM_TRACKS = {menu: 'audio/bgm-menu.mp3', battle: 'audio/bgm-battle.mp3'};
-const BGM_VOL = 0.35;
+const BGM_VOL = 0.1;   // 2026-12-10 実機で大きすぎた ため 0.35 → 0.1
 const BGM = {
   want: '', pending: '', src: null, gain: null, cur: '', bufs: {}, loading: {}, missing: {}, token: 0,
   async load(name) {
