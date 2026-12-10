@@ -22,7 +22,10 @@
 <div id="app">
   <header class="hdr">
     <h1><span class="logo" aria-hidden="true">🚃</span><span><small>バーコード</small>でんしゃ バトル</span></h1>
-    <button class="iconbtn" id="soundBtn" type="button" aria-label="おと">🔊</button>
+    <div class="hbtns">
+      <button class="iconbtn bgmBtn" id="bgmBtn" type="button" data-act="bgmToggle" aria-label="BGM">🎵</button>
+      <button class="iconbtn" id="soundBtn" type="button" aria-label="こうかおん">🔊</button>
+    </div>
   </header>
   <nav class="tabs" id="tabs">
     <button type="button" data-act="tab" data-tab="collect" class="on">📷 あつめる</button>
@@ -33,10 +36,6 @@
   <main>
     <!-- ===== あつめる ===== -->
     <section id="vCollect" class="view">
-      <div class="tip hide" id="homeTip">
-        <p><b>📌 ホームがめんに ついか</b>すると、あつめた でんしゃが きえにくく なるよ。</p>
-        <div class="row"><button class="btn sub small" type="button" data-act="homeHelp">やりかた</button><button class="btn ghost small" type="button" data-act="homeTipClose">とじる</button></div>
-      </div>
       <div class="panel">
         <button class="btn huge" type="button" data-act="scan" id="scanBtn">📷 バーコードを よみとる</button>
         <p class="msg" id="cMsg" role="status" aria-live="polite"></p>
@@ -54,6 +53,10 @@
         <h2 class="big" id="cCount">わたしの でんしゃ</h2>
         <div class="cards" id="cList"></div>
         <p class="note">もてる でんしゃは 10だいまで。11だいめを とると、いちばん ふるい でんしゃが きえるよ。</p>
+      </div>
+      <div class="tip hide" id="homeTip">
+        <p><b>📌 おとなの かたへ：ホームがめんに ついか</b>すると、あつめた でんしゃが きえにくく なります。</p>
+        <div class="row"><button class="btn sub small" type="button" data-act="homeHelp">やりかた</button><button class="btn ghost small" type="button" data-act="homeTipClose">とじる</button></div>
       </div>
       <details class="panel adult" id="adult">
         <summary>おとなの かたへ（ほぞん・バックアップ）</summary>
@@ -85,17 +88,7 @@
         <p class="note center">ふたりで あそぶ ときは、ひとりが へやを つくって、もうひとりが その ばんごうで はいってね。</p>
         <button class="btn sub" type="button" data-act="cpu">🤖 ひとりで れんしゅう</button>
       </div>
-      <details class="panel" open>
-        <summary>あそびかた</summary>
-        <ol class="howto">
-          <li>あつめた でんしゃから <b>5だい</b> えらぶよ。しんかんせんは 1だいまで。</li>
-          <li>ふたりとも、たたかわせる でんしゃを 1だい タップ。あいてが どれを えらんだかは、ふたりが えらぶまで ひみつ。</li>
-          <li>でんしゃの <b>じゃんけん</b>で しょうぶ！ かつと、じぶんの そくどの <b>2ばい</b>の こうげき。かった でんしゃは ノーダメージ。</li>
-          <li>あいこは、おたがいに じぶんの そくどぶんの こうげき。</li>
-          <li>そくどが 0 に なると うごけなく なるよ。あいての 5だいを ぜんぶ とめたら かち！</li>
-        </ol>
-        <p class="note">あいての でんしゃの じゃんけんの てと そくどは、いつでも みえるよ。どれを だしてくるか よそう しよう！</p>
-      </details>
+      <p class="center"><button class="btn sub small" type="button" data-act="howto">❓ あそびかた</button></p>
     </section>
 
     <!-- ===== へやを つくった ===== -->
@@ -153,11 +146,15 @@
 <!-- ===== たいせん（全画面） ===== -->
 <section id="vBattle" class="hide" aria-label="たいせん">
   <div class="bwrap">
-    <div class="bTop" id="bTop"></div>
-    <div class="bOppHead" id="bOppHead"></div>
-    <div class="bOpp" id="bOpp"></div>
+    <div class="field opp" id="bOppField">
+      <div class="bOppHead" id="bOppHead"></div>
+      <div class="bOpp" id="bOpp"></div>
+    </div>
     <div class="bMid" id="bMid"></div>
-    <div class="bMine" id="bMine"></div>
+    <div class="field me" id="bMeField">
+      <div class="bTop" id="bTop"></div>
+      <div class="bMine" id="bMine"></div>
+    </div>
   </div>
 </section>
 
