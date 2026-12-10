@@ -13,6 +13,8 @@ const require = createRequire(import.meta.url);
 let pw;
 try { pw = require('playwright'); } catch (e) { pw = require('/opt/node-tools/node_modules/playwright'); }
 const {chromium} = pw;
+// CHROMIUM_PATH：playwright の ものでは なく、手元の Chromium を つかう とき
+const LAUNCH = process.env.CHROMIUM_PATH ? {executablePath: process.env.CHROMIUM_PATH} : {};
 
 const ROOT = path.resolve(new URL('../..', import.meta.url).pathname);
 const OUT = path.join(ROOT, 'tools', 'test-results');
@@ -48,6 +50,14 @@ async function newPhone(browser, {collection = [], name = '', size = SE, extra =
   page.on('pageerror', e => page.errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED|ERR_ABORTED|fonts/.test(m.text())) page.errors.push(m.text()); });
   return page;
+}
+
+// 「たたかう」を おすと、さきに あそびかたが 出る。「わかった！」で メニューへ
+async function openMenu(page) {
+  await page.click('#tabs [data-tab=menu]');
+  await page.waitForSelector('#dlgLayer:not(.hide) .howto2');
+  await page.click('#dlg button:has-text("わかった")');
+  await page.waitForSelector('#vMenu:not(.hide)');
 }
 
 const state = page => page.evaluate(() => { const d = window.__densha; return {view: d.app.view, status: d.app.rs && d.app.rs.status, phase: d.B.phase, shown: d.B.shown, game: d.app.rs && d.app.rs.game}; });
@@ -117,7 +127,7 @@ async function testCpu(browser) {
   log('れんしゅう（コンピューター）');
   const page = await newPhone(browser, {collection: COLLECTION_A.slice(0, 3)});
   await page.goto(BASE + '?test');
-  await page.click('#tabs [data-tab=menu]');
+  await openMenu(page);
   await page.click('[data-act=cpu]');
   await page.waitForSelector('#vTeam:not(.hide)');
   // 3だい しか ないので おためし 2だいが はいり、5だい えらばれて いる
@@ -128,6 +138,15 @@ async function testCpu(browser) {
   await page.waitForSelector('#vBattle:not(.hide)');
   await page.waitForTimeout(400);
   await page.screenshot({path: path.join(OUT, 'cpu-intro.png')});
+  // BGM：さいしょの タップの あとで ながれ、たいせんでは たいせん用の 曲に かわる。🎵 で とめられる
+  await page.waitForFunction(() => window.__densha.bgmState().cur === 'battle', null, {timeout: 10000});
+  await page.click('#bTop .bgmBtn');
+  assert.equal((await page.evaluate(() => window.__densha.bgmState())).playing, false);
+  await page.click('#bTop .bgmBtn');
+  await page.waitForFunction(() => window.__densha.bgmState().playing, null, {timeout: 10000});
+  // こうかおんを ぜんぶ ならしても エラーが でない
+  await page.evaluate(() => Object.values(window.__densha.SE).forEach(f => f()));
+  log('  BGM と こうかおん OK');
   let shot = false;
   const rounds = await playToEnd([page], {onRound: async n => {
     if (n === 1 && !shot) { shot = true; await shotReveal(page, 'cpu-reveal.png'); }
@@ -157,7 +176,7 @@ async function testOnline(browser) {
   await A.goto(BASE + '?emu=1');
   await Bp.goto(BASE + '?emu=1');
   // A：へやを つくる
-  await A.click('#tabs [data-tab=menu]');
+  await openMenu(A);
   await A.click('[data-act=create]');
   await A.waitForSelector('#vHost:not(.hide) #hostCode span', {timeout: 20000});
   const code = (await A.textContent('#hostCode')).trim();
@@ -165,7 +184,7 @@ async function testOnline(browser) {
   log('  へやの ばんごう', code);
   await A.screenshot({path: path.join(OUT, 'online-host.png')});
   // B：まちがった ばんごう → ない
-  await Bp.click('#tabs [data-tab=menu]');
+  await openMenu(Bp);
   await Bp.click('[data-act=joinStart]');
   const wrong = code === '999' ? '998' : '999';
   for (const d of wrong) await Bp.click(`#pad [data-k="${d}"]`);
@@ -181,7 +200,7 @@ async function testOnline(browser) {
   // 3人目は はいれない
   const C = await newPhone(browser, {collection: []});
   await C.goto(BASE + '?emu=1');
-  await C.click('#tabs [data-tab=menu]');
+  await openMenu(C);
   await C.click('[data-act=joinStart]');
   for (const d of code) await C.click(`#pad [data-k="${d}"]`);
   await C.click('#joinGo');
@@ -357,7 +376,7 @@ async function testScan(browser) {
   await helper.context().close();
   const y4m = path.join(tmp, 'cam.y4m');
   execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-loop', '1', '-i', png, '-t', '2', '-r', '10', '-pix_fmt', 'yuv420p', y4m]);
-  const camBrowser = await chromium.launch({args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${y4m}`]});
+  const camBrowser = await chromium.launch({...LAUNCH, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${y4m}`]});
   const cam = await newPhone(camBrowser, {extra: {permissions: ['camera']}});
   await cam.goto(BASE + '?test');
   await cam.click('[data-act=scan]');
@@ -379,7 +398,7 @@ async function testLayout(browser) {
   for (const [label, size] of sizes) {
     const page = await newPhone(browser, {collection: COLLECTION_A, size});
     await page.goto(BASE + '?test');
-    await page.click('#tabs [data-tab=menu]');
+    await openMenu(page);
     await page.click('[data-act=cpu]');
     await page.waitForSelector('#vTeam:not(.hide)');
     await page.click('[data-act=autoTeam]');
@@ -393,7 +412,7 @@ async function testLayout(browser) {
 }
 
 const server = await serve(ROOT, PORT);
-const browser = await chromium.launch();
+const browser = await chromium.launch(LAUNCH);
 let failed = false;
 try {
   if (only === 'all' || only === 'cpu') await testCpu(browser);

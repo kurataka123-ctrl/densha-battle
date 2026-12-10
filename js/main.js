@@ -3,7 +3,7 @@ import {makeTrain, HANDS, MAX_COLLECTION, TEAM_SIZE, randomTeamJANs, findJANs} f
 import {trainSVG} from './art.js';
 import {replay, teamProblem, alive, REVEAL_MS} from './battle.js';
 import * as store from './store.js';
-import {SE, unlock, isMuted, setMuted} from './sound.js';
+import {SE, unlock, isMuted, setMuted, bgm, isBgmOn, setBgm, duck, onBgmAvail, checkBgmFiles, bgmState} from './sound.js';
 import * as scanner from './scanner.js';
 import {APP_VERSION} from './config.js';
 import {CpuRoom} from './cpu.js';
@@ -37,6 +37,7 @@ function setMsg(id, text, ok = false) {
 let dlgButtons = [];
 function dialog(html, buttons = [{label: 'OK'}]) {
   dlgButtons = buttons;
+  $('dlg').className = 'dlg';
   $('dlg').innerHTML = html + `<div class="btns">${buttons.map((b, i) => `<button class="btn ${b.cls || ''}" type="button" data-dlg="${i}">${b.label}</button>`).join('')}</div>`;
   $('dlgLayer').classList.remove('hide');
   const first = $('dlg').querySelector('button');
@@ -78,6 +79,7 @@ function go(v) {
   for (const [k, id] of Object.entries(VIEW_IDS)) $(id).classList.toggle('hide', k !== v);
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === v));
   window.scrollTo(0, 0);
+  if ($('vBattle').classList.contains('hide')) bgm('menu');
 }
 
 // ───────── あつめる ─────────
@@ -183,6 +185,17 @@ function homeHelp() {
     <li><b>iPhone</b>：Safari で この ページを ひらき、<b>共有ボタン</b>（四角から 上むきの 矢印。見つからない ときは「…」の 中）を おす →「<b>ホーム画面に追加</b>」→「追加」。</li>
     <li><b>Android</b>：Chrome の 右上「︙」→「ホーム画面に追加」（または「アプリを インストール」）。</li></ol>
     <p class="note" style="text-align:left">ホームがめんの アイコンから ひらくと、でんしゃが きえにくく なります。ただし Safari と ホームがめんの アプリでは ほぞん場所が べつです。Safari で あつめた でんしゃは「おとなの かたへ」の「ばんごうを コピー」→ アプリで「はりつけた ばんごうで もどす」で うつせます。</p>`);
+}
+
+// ───────── あそびかた（たたかう の まえに 出す。もじは できるだけ すくなく） ─────────
+function howto(then) {
+  dialog(`<h2>あそびかた</h2><ol class="howto2">
+    <li><span class="n">1</span><span class="e">🚃</span><span>でんしゃを <b>5だい</b> えらぶ</span></li>
+    <li><span class="n">2</span><span class="e">👆</span><span>たたかわせる でんしゃを <b>1だい</b> タップ</span></li>
+    <li><span class="n">3</span><span class="e">✊✌️✋</span><span><b>じゃんけん</b>で しょうぶ！</span></li>
+    <li><span class="n">4</span><span class="e">🏁</span><span>あいての でんしゃを ぜんぶ とめたら かち！</span></li></ol>`,
+  [{label: 'わかった！', cls: 'go', act: then}]);
+  $('dlg').classList.add('howtoDlg');
 }
 
 // ───────── へや ─────────
@@ -341,13 +354,14 @@ function renderTeam(s) {
 }
 
 // ───────── たいせん ─────────
-const B = {key: '', shown: 0, phase: 'idle', anim: 0, timer: 0, s: null, my: null, op: null, midKey: '', wake: null};
+const B = {readyRound: 0, key: '', shown: 0, phase: 'idle', anim: 0, timer: 0, s: null, my: null, op: null, midKey: '', wake: null};
 
 function showBattle() {
   if (!$('vBattle').classList.contains('hide')) return;
   $('vBattle').classList.remove('hide');
   $('app').setAttribute('aria-hidden', 'true');
   document.body.style.overflow = 'hidden';
+  bgm('battle');
   requestWake();
 }
 function hideBattle() {
@@ -356,6 +370,7 @@ function hideBattle() {
   $('vBattle').classList.add('hide');
   $('app').removeAttribute('aria-hidden');
   document.body.style.overflow = '';
+  bgm('menu');
   if (B.wake) { B.wake.release().catch(() => {}); B.wake = null; }
 }
 async function requestWake() {
@@ -378,8 +393,11 @@ function battleMount(s, key) {
   B.shown = s.rounds.length; B.anim = 0; B.midKey = '';
   document.documentElement.style.setProperty('--me', s.color === 'blue' ? 'var(--p2)' : 'var(--p1)');
   document.documentElement.style.setProperty('--op', s.color === 'blue' ? 'var(--p1)' : 'var(--p2)');
+  document.documentElement.style.setProperty('--met', s.color === 'blue' ? 'var(--p2t)' : 'var(--p1t)');
+  document.documentElement.style.setProperty('--opt', s.color === 'blue' ? 'var(--p1t)' : 'var(--p2t)');
   const st = replay(B.my, B.op, []);
-  $('bTop').innerHTML = `<span class="nm">${esc(s.names.me)}</span><span class="left" id="bLeft"></span><button type="button" data-act="quitAsk">やめる</button>`;
+  $('bTop').innerHTML = `<span class="wtag">じぶん</span><span class="nm">${esc(s.names.me)}</span><span class="left" id="bLeft"></span><button type="button" class="bgmBtn" data-act="bgmToggle" aria-label="BGM">🎵</button><button type="button" data-act="quitAsk">やめる</button>`;
+  syncSound();
   $('bOpp').innerHTML = st.teams[1].map((t, i) =>
     `<div class="oc" id="oc${i}"><span class="h">${hand(t.hand)}</span>${trainSVG(t, true)}<span class="nm">${esc(t.name)}</span><span class="hp"><i></i></span><span class="v"></span></div>`).join('');
   $('bMine').innerHTML = st.teams[0].map((t, i) =>
@@ -417,10 +435,12 @@ function battleRender() {
   const [me, op] = st.teams;
   $('bLeft').textContent = `のこり ${alive(me)}だい`;
   const offline = s.kind === 'online' && !s.oppOnline && !s.oppLeft;
-  $('bOppHead').innerHTML = `<span class="nm">あいて：${esc(s.names.opp)}</span><span class="st">${offline ? '<span class="off">つうしん まち…</span> ' : ''}のこり ${alive(op)}だい</span>`;
+  $('bOppHead').innerHTML = `<span class="wtag">あいて</span><span class="nm">${esc(s.names.opp)}</span><span class="st">${offline ? '<span class="off">つうしん まち…</span> ' : ''}のこり ${alive(op)}だい</span>`;
+  const oppReveal = B.phase === 'reveal' ? s.rounds[B.anim - 1][1] : null;
   op.forEach((t, i) => {
     const el = $('oc' + i);
     el.classList.toggle('dead', t.hp <= 0);
+    el.classList.toggle('sel', oppReveal === i);
     setBar(el.querySelector('.hp i'), t);
     el.querySelector('.v').textContent = t.hp;
   });
@@ -445,7 +465,10 @@ function battleRender() {
   if (B.phase === 'intro') infoHTML = box('🚦', 'じゅんびは<br>いい？');
   else if (B.phase === 'reveal') infoHTML = box('⏱', 'つぎの<br>しょうぶまで<br>まってね');
   else if (B.phase === 'over') infoHTML = box('🏁', 'しょうぶ<br>おわり');
-  else if (cur && cur.oppCommitted) { infoHTML = box('✔', 'あいては<br>えらんだよ'); ready = true; }
+  else if (cur && cur.oppCommitted) {
+    infoHTML = box('✔', 'あいては<br>えらんだよ'); ready = true;
+    if (B.readyRound !== cur.round) { B.readyRound = cur.round; if (myPick === null) SE.ready(); }
+  }
   else infoHTML = box('🤔', 'あいては<br>えらびちゅう…');
   if (info.innerHTML !== infoHTML) info.innerHTML = infoHTML;
   info.classList.toggle('ready', ready);
@@ -455,7 +478,7 @@ function battleRender() {
     if (B.midKey !== key) {
       B.midKey = key;
       $('bMid').innerHTML = myPick === null
-        ? '<div>じぶんの でんしゃを<br>1だい タップしてね</div>'
+        ? '<div>じぶんの でんしゃを<br>1だい タップしてね<span class="sub">▲ あいての てを みて えらぼう</span></div>'
         : `<div>✔ ${esc(me[myPick].name)} で いくよ<span class="sub">${cur.oppCommitted ? 'しょうぶ！' : 'あいてを まってるよ…（まだ かえられるよ）'}</span></div>`;
     }
   }
@@ -474,12 +497,14 @@ function startReveal() {
   $('bMid').innerHTML = `<div style="width:100%"><div class="res ${res[0]}">${res[1]}</div><div class="duel">${side(a, L.dm[0], 'go1', false)}<div class="vs">VS</div>${side(b, L.dm[1], 'op go2', true)}</div></div>`;
   B.midKey = 'r' + n;
   SE.clash();
-  setTimeout(() => { if (B.anim === n) (L.r === 1 ? SE.pick : SE.hit)(); }, 380);
+  setTimeout(() => { if (B.anim === n) (L.r === 1 ? SE.hitWin : SE.hit)(); }, 380);
   // うごけなく なった でんしゃを ゆらす
   setTimeout(() => {
+    let ko = false;
     [[0, 'mc'], [1, 'oc']].forEach(([side, pre]) => st.teams[side].forEach((t, i) => {
-      if (t.hp <= 0 && before.teams[side][i].hp > 0) { const el = $(pre + i); el && el.classList.add('ko'); setTimeout(() => el && el.classList.remove('ko'), 700); }
+      if (t.hp <= 0 && before.teams[side][i].hp > 0) { ko = true; const el = $(pre + i); el && el.classList.add('ko'); setTimeout(() => el && el.classList.remove('ko'), 700); }
     }));
+    if (ko && B.anim === n) SE.ko();
   }, 500);
   battleRender();
   B.timer = setTimeout(() => {
@@ -496,7 +521,7 @@ function renderOver(first = false) {
   const s = B.s;
   const st = replay(B.my, B.op, s.rounds);
   const w = st.winner;
-  if (first) { if (w === 1) { SE.win(); confetti(); } else if (w === 2) SE.lose(); else SE.win(); }
+  if (first) { duck(); if (w === 1) { SE.win(); confetti(); } else if (w === 2) SE.lose(); else SE.win(); }
   const res = w === 1 ? ['win', '🏆 かち！', 'やったね！ あいての でんしゃを ぜんぶ とめたよ'] : w === 2 ? ['lose', 'まけ…', 'つぎは がんばろう！'] : ['tie', 'ひきわけ！', 'どっちも がんばった！'];
   let btns, wait = '';
   if (s.oppLeft) {
@@ -518,7 +543,14 @@ function renderOver(first = false) {
 
 // ───────── ボタンの うごき ─────────
 const ACT = {
-  tab(el) { if (!app.room) go(el.dataset.tab); },
+  tab(el) {
+    if (app.room) return;
+    const v = el.dataset.tab;
+    // 「たたかう」を おしたら、まず みじかい あそびかたを 見せてから 中に はいる
+    if (v === 'menu' && app.view === 'collect') { SE.tap(); howto(() => go('menu')); return; }
+    go(v);
+  },
+  howto() { SE.tap(); howto(); },
   scan() { startScan(); },
   scanStop() { stopScan(); },
   manualToggle() { const r = $('manualRow'); r.classList.toggle('hide'); if (!r.classList.contains('hide')) $('janIn').focus(); },
@@ -612,6 +644,7 @@ const ACT = {
   },
   unsetTeam() { if (app.room) app.room.unsetTeam().catch(() => {}); },
   // たいせん
+  bgmToggle() { setBgm(!isBgmOn()); syncSound(); },
   pickTrain(el) {
     const s = B.s, i = +el.dataset.i;
     if (!s || B.phase !== 'choose' || !s.cur || s.cur.round !== B.shown + 1) return;
@@ -650,16 +683,26 @@ document.addEventListener('visibilitychange', () => {
 
 $('nameIn').addEventListener('input', e => { try { localStorage.setItem(NAME_KEY, cleanName(e.target.value)); } catch (err) {} });
 $('soundBtn').addEventListener('click', () => { setMuted(!isMuted()); syncSound(); if (!isMuted()) SE.tap(); });
-function syncSound() { $('soundBtn').textContent = isMuted() ? '🔇' : '🔊'; $('soundBtn').setAttribute('aria-label', isMuted() ? 'おとを だす' : 'おとを けす'); }
+function syncSound() {
+  $('soundBtn').textContent = isMuted() ? '🔇' : '🔊';
+  $('soundBtn').setAttribute('aria-label', isMuted() ? 'こうかおんを だす' : 'こうかおんを けす');
+  document.querySelectorAll('.bgmBtn').forEach(b => {
+    b.classList.toggle('off', !isBgmOn());
+    b.setAttribute('aria-pressed', String(isBgmOn()));
+    b.setAttribute('aria-label', isBgmOn() ? 'BGMを けす' : 'BGMを ながす');
+  });
+}
+onBgmAvail(ok => { document.documentElement.classList.toggle('noBgm', !ok); });
 
 // テストの ときだけ、なかの ようすを 見られる ように する
-if (/[?&](emu|test)\b/.test(location.search)) window.__densha = {app, B};
+if (/[?&](emu|test)\b/.test(location.search)) window.__densha = {app, B, bgmState, SE};
 
 // ───────── はじまり ─────────
 async function boot() {
   $('ver').textContent = APP_VERSION;
   $('nameIn').value = savedName();
   syncSound();
+  checkBgmFiles();
   renderCollect();
   showHomeTip();
   go('collect');

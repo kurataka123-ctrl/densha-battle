@@ -1,52 +1,236 @@
-// こうかおん（ピコピコ音を その場で つくる。音の ファイルは つかわない）
-const KEY = 'densha-mute';
+// おと（こうかおんと BGM）
+// こうかおんは その場で つくる（音の ファイルは つかわない）。でんしゃらしい 音に して いる。
+// BGM は audio/ の mp3 を Web Audio で ループ再生する（iPhone では さいしょの タップの あとで ないと ならせない）。
+const SE_KEY = 'densha-mute';   // '1' = こうかおん なし
+const BGM_KEY = 'densha-bgm';   // '0' = BGM なし（さいしょは あり）
 let ac = null;
+let master = null;   // こうかおん
 let muted = false;
-try { muted = localStorage.getItem(KEY) === '1'; } catch (e) {}
+let bgmOn = true;
+try { muted = localStorage.getItem(SE_KEY) === '1'; bgmOn = localStorage.getItem(BGM_KEY) !== '0'; } catch (e) {}
 
 export const isMuted = () => muted;
 export function setMuted(v) {
   muted = !!v;
-  try { localStorage.setItem(KEY, muted ? '1' : '0'); } catch (e) {}
+  try { localStorage.setItem(SE_KEY, muted ? '1' : '0'); } catch (e) {}
+}
+
+function ctx() {
+  if (!ac) {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    master = ac.createGain(); master.gain.value = 1; master.connect(ac.destination);
+  }
+  return ac;
 }
 
 // iPhone では、さいしょに 画面を タップした ときに 音の じゅんびを する ひつようが ある
 export function unlock() {
   try {
-    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
-    if (ac.state === 'suspended') ac.resume();
+    ctx();
+    if (ac.state !== 'running') ac.resume().then(kickBgm).catch(() => {});
+    else kickBgm();
   } catch (e) {}
 }
+const kickBgm = () => { if (bgmOn && BGM.want && !BGM.src && !BGM.pending) BGM.start(); };
 
-function play(seq) {
+// ───────── こうかおんの ぶひん ─────────
+let noiseBuf = null;
+function noise() {
+  if (!noiseBuf) {
+    noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  return noiseBuf;
+}
+// 音を 1つ：f=高さ（f2 で すべらせる）、d=長さ、vib=ゆれ
+function tone(at, f, d, {type = 'square', vol = .07, f2 = 0, attack = .005, vib = 0, vibHz = 7} = {}) {
+  const t = ac.currentTime + at;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+  if (vib) {
+    const l = ac.createOscillator(), lg = ac.createGain();
+    l.frequency.value = vibHz; lg.gain.value = vib;
+    l.connect(lg).connect(o.frequency); l.start(t); l.stop(t + d + .05);
+  }
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g).connect(master);
+  o.start(t); o.stop(t + d + .05);
+}
+// ザーッ・シュー・ガタン などの 音
+function hiss(at, d, {vol = .2, type = 'bandpass', f = 1000, f2 = 0, q = 1, attack = .005} = {}) {
+  const t = ac.currentTime + at;
+  const s = ac.createBufferSource(), fl = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = noise(); s.loop = true;
+  fl.type = type; fl.frequency.setValueAtTime(f, t); fl.Q.value = q;
+  if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + d);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  s.connect(fl).connect(g).connect(master);
+  s.start(t); s.stop(t + d + .05);
+}
+// ガタン（線路の つなぎめ）
+const clack = (at, vol = .35) => { hiss(at, .09, {vol, type: 'lowpass', f: 900, q: 2}); tone(at, 90, .12, {type: 'sine', vol: vol * .7, f2: 55}); };
+// プァーン（けいてき）：2つの 高さを かさねる
+function horn(at, d = .55, vol = .05) {
+  for (const f of [311, 370]) {
+    tone(at, f, d, {type: 'sawtooth', vol, attack: .04});
+    tone(at, f * 1.004, d, {type: 'sawtooth', vol: vol * .6, attack: .04});
+  }
+}
+// チーン・ピンポーン の ような ベル
+const bell = (at, f, d = .6, vol = .12) => { tone(at, f, d, {type: 'sine', vol}); tone(at, f * 2.76, d * .4, {type: 'sine', vol: vol * .25}); };
+
+function play(fn) {
   if (muted) return;
   try {
     unlock();
-    let t = ac.currentTime + 0.01;
-    for (const [f, d, type = 'square', vol = 0.07] of seq) {
-      if (f > 0) {
-        const o = ac.createOscillator(), g = ac.createGain();
-        o.type = type; o.frequency.value = f;
-        g.gain.setValueAtTime(vol, t);
-        g.gain.exponentialRampToValueAtTime(0.001, t + d);
-        o.connect(g).connect(ac.destination);
-        o.start(t); o.stop(t + d + 0.02);
-      }
-      t += d * 0.9;
-    }
+    fn();
   } catch (e) {}
 }
 
 export const SE = {
-  get: () => play([[523, .1], [659, .1], [784, .1], [1047, .32]]),
-  rare: () => play([[784, .08], [988, .08], [1175, .08], [1568, .08], [1175, .08], [1568, .4]]),
-  bad: () => play([[220, .25, 'sawtooth', .05]]),
-  pick: () => play([[880, .06]]),
-  tap: () => play([[660, .04, 'triangle', .06]]),
-  clash: () => play([[180, .15, 'sawtooth', .06], [120, .3, 'sawtooth', .06]]),
-  hit: () => play([[300, .08, 'square', .05], [200, .12, 'square', .05]]),
-  start: () => play([[392, .12], [523, .12], [659, .12], [784, .3]]),
-  win: () => play([[523, .15], [659, .15], [784, .15], [1047, .15], [784, .12], [1047, .5]]),
-  lose: () => play([[392, .2, 'triangle'], [330, .2, 'triangle'], [262, .45, 'triangle']]),
-  join: () => play([[660, .1], [880, .2]]),
+  // でんしゃ ゲット：はっしゃベル ふうの メロディ
+  get: () => play(() => { [523, 659, 784, 1047].forEach((f, i) => bell(i * .1, f, i === 3 ? .7 : .25, .1)); }),
+  // ひみつキャラ：きらきら
+  rare: () => play(() => { [784, 988, 1175, 1568, 1175, 1568, 2093].forEach((f, i) => bell(i * .08, f, i === 6 ? .9 : .2, .09)); }),
+  // だめ：ブブー
+  bad: () => play(() => { tone(0, 180, .18, {type: 'square', vol: .05}); tone(.2, 180, .28, {type: 'square', vol: .05}); }),
+  // でんしゃを えらんだ：IC カードの ピッ
+  pick: () => play(() => tone(0, 2000, .11, {type: 'sine', vol: .12})),
+  // ボタン：コトッ
+  tap: () => play(() => tone(0, 880, .05, {type: 'triangle', vol: .08, f2: 600})),
+  // しょうぶ！：ガタン ゴトン
+  clash: () => play(() => { clack(0); clack(.12, .25); clack(.34); clack(.46, .25); }),
+  // こうげきが あたった：ドン
+  hit: () => play(() => { tone(0, 160, .25, {type: 'sine', vol: .3, f2: 50}); hiss(0, .18, {vol: .25, type: 'lowpass', f: 1200}); }),
+  // かった でんしゃ：ピッ ピッ
+  hitWin: () => play(() => { tone(0, 1320, .08, {type: 'square', vol: .05}); tone(.1, 1760, .14, {type: 'square', vol: .05}); }),
+  // うごけなく なった：キキーッ と ブレーキ、プシュー
+  ko: () => play(() => { tone(0, 2600, .55, {type: 'sine', vol: .05, f2: 2300, vib: 60, vibHz: 23}); hiss(.45, .7, {vol: .12, type: 'highpass', f: 3000}); }),
+  // あいてが えらんだ：ふみきりの カン
+  ready: () => play(() => { tone(0, 740, .22, {type: 'square', vol: .035}); tone(0, 1110, .22, {type: 'square', vol: .02}); }),
+  // しゅっぱつ しんこう：けいてき
+  start: () => play(() => { horn(0, .32); horn(.4, .7); }),
+  // かち：ファンファーレ と けいてき
+  win: () => play(() => {
+    [[523, .15], [659, .15], [784, .15], [1047, .15], [784, .12], [1047, .5]].reduce((t, [f, d]) => { tone(t, f, d + .05, {vol: .06}); return t + d * .9; }, 0);
+    horn(1.15, .8, .04);
+  }),
+  // まけ：さがる 音と プシュー
+  lose: () => play(() => {
+    [[392, .22], [330, .22], [262, .5]].reduce((t, [f, d]) => { tone(t, f, d + .05, {type: 'triangle', vol: .12}); return t + d * .9; }, 0);
+    hiss(.9, .9, {vol: .1, type: 'highpass', f: 2500});
+  }),
+  // あいてが へやに はいった：ドアの ピンポーン
+  join: () => play(() => { bell(0, 659, .5); bell(.35, 523, .8); }),
 };
+
+// ───────── BGM ─────────
+// audio/ に ファイルが ない ときは、BGM の ボタンを かくして なにも しない
+export const BGM_TRACKS = {menu: 'audio/bgm-menu.mp3', battle: 'audio/bgm-battle.mp3'};
+const BGM_VOL = 0.35;
+const BGM = {
+  want: '', pending: '', src: null, gain: null, cur: '', bufs: {}, loading: {}, missing: {}, token: 0,
+  async load(name) {
+    if (this.bufs[name]) return this.bufs[name];
+    if (!this.loading[name]) {
+      this.loading[name] = (async () => {
+        const r = await fetch(BGM_TRACKS[name]);
+        if (!r.ok) throw new Error('nofile');
+        const data = await r.arrayBuffer();
+        // Safari の ふるい ものは Promise を かえさない ので コールバックも つかう
+        const buf = await new Promise((ok, ng) => { const p = ctx().decodeAudioData(data, ok, ng); if (p && p.catch) p.catch(ng); });
+        // メモリを へらす ため、いま つかう 曲だけ のこす
+        for (const k of Object.keys(this.bufs)) if (k !== name) delete this.bufs[k];
+        this.bufs[name] = buf;
+        return buf;
+      })().catch(e => { this.missing[name] = true; onAvail(); throw e; }).finally(() => { delete this.loading[name]; });
+    }
+    return this.loading[name];
+  },
+  async start() {
+    const name = this.want;
+    if (!name || !bgmOn || this.missing[name] || !ac || ac.state !== 'running') return;
+    if (this.src && this.cur === name) return;
+    const token = ++this.token;
+    let buf;
+    this.pending = name;
+    try { buf = await this.load(name); } catch (e) { return; } finally { if (this.pending === name) this.pending = ''; }
+    if (token !== this.token || this.want !== name || !bgmOn || ac.state !== 'running') return;
+    this.stop(.6);
+    const s = ac.createBufferSource(), g = ac.createGain();
+    s.buffer = buf; s.loop = true;
+    const t = ac.currentTime;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(BGM_VOL, t + .8);
+    s.connect(g).connect(ac.destination);
+    s.start(t);
+    this.src = s; this.gain = g; this.cur = name;
+  },
+  stop(fade = .3) {
+    if (!this.src) return;
+    const s = this.src, g = this.gain, t = ac.currentTime;
+    try {
+      g.gain.cancelScheduledValues(t);
+      g.gain.setValueAtTime(Math.max(g.gain.value, 0.0001), t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + fade);
+      s.stop(t + fade + .05);
+    } catch (e) {}
+    this.src = null; this.gain = null; this.cur = '';
+  },
+};
+
+export const isBgmOn = () => bgmOn;
+export function setBgm(v) {
+  bgmOn = !!v;
+  try { localStorage.setItem(BGM_KEY, bgmOn ? '1' : '0'); } catch (e) {}
+  if (bgmOn) { unlock(); BGM.start(); } else { BGM.token++; BGM.stop(); }
+}
+// 画面に あわせて 曲を きりかえる（'menu' / 'battle' / ''=とめる）
+export function bgm(name) {
+  if (BGM.want === name) return;
+  BGM.want = name;
+  BGM.token++;
+  if (!name) { BGM.stop(); return; }
+  if (BGM.cur !== name) { BGM.stop(.6); if (bgmOn) BGM.start(); }
+}
+// かったとき・まけたときの 音が きこえる ように、BGM を すこし 小さく する
+export function duck(sec = 2.2) {
+  if (!BGM.gain) return;
+  const g = BGM.gain.gain, t = ac.currentTime;
+  try {
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(Math.max(g.value, 0.0001), t);
+    g.linearRampToValueAtTime(BGM_VOL * .25, t + .15);
+    g.setValueAtTime(BGM_VOL * .25, t + sec);
+    g.linearRampToValueAtTime(BGM_VOL, t + sec + 1);
+  } catch (e) {}
+}
+// BGM が つかえるか（ファイルが あるか）を しらせる
+let availCb = () => {};
+const onAvail = () => availCb(!BGM.missing.menu || !BGM.missing.battle);
+export function onBgmAvail(cb) { availCb = cb; }
+// ファイルが あるかだけ さきに たしかめる（よみこみは しない）
+export async function checkBgmFiles() {
+  await Promise.all(Object.entries(BGM_TRACKS).map(async ([k, u]) => {
+    try { const r = await fetch(u, {method: 'HEAD'}); if (!r.ok) BGM.missing[k] = true; } catch (e) { BGM.missing[k] = true; }
+  }));
+  onAvail();
+}
+
+// ほかの アプリに うつったら 音を とめる
+document.addEventListener('visibilitychange', () => {
+  if (!ac) return;
+  try {
+    if (document.visibilityState === 'hidden') ac.suspend();
+    else ac.resume().then(kickBgm).catch(() => {});
+  } catch (e) {}
+});
+
+// テスト用：BGM の ようす
+export const bgmState = () => ({want: BGM.want, cur: BGM.cur, playing: !!BGM.src, missing: {...BGM.missing}, on: bgmOn});
