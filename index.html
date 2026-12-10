@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>バーコード でんしゃ バトル</title>
+<title>ピッとでんしゃバトル</title>
 <meta name="description" content="しょうひんの バーコードで でんしゃを あつめて、スマホ2だいで じゃんけん たいせん する ゲーム">
 <meta name="theme-color" content="#3d9be9">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,13 +15,14 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800;900&display=swap">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/title.css">
 </head>
 <body>
 <div id="app">
   <header class="hdr">
-    <h1><span class="logo" aria-hidden="true">🚃</span><span><small>バーコード</small>でんしゃ バトル</span></h1>
+    <h1><button type="button" class="hdrTitle" data-act="toTitle" aria-label="タイトルへ"><span class="logo" aria-hidden="true">🚃</span><span><small>ピッと</small>でんしゃ バトル</span></button></h1>
     <div class="hbtns">
       <button class="iconbtn bgmBtn" id="bgmBtn" type="button" data-act="bgmToggle" aria-label="BGM">🎵</button>
       <button class="iconbtn" id="soundBtn" type="button" aria-label="こうかおん">🔊</button>
@@ -64,7 +65,6 @@
           <p>あつめた でんしゃは、この スマホの ブラウザの 中だけに ほぞん しています。サーバーには のこりません。</p>
           <p>iPhone の Safari は、7日 つかわないと ほぞんした データを けす ことが あります。<b>ホームがめんに ついか</b>して、そこから ひらくと きえにくく なります。ホームがめんの アプリと Safari では、ほぞん場所が べつです。</p>
           <p class="row"><button class="btn sub small" type="button" data-act="homeHelp">ホームがめんへの ついかの しかた</button></p>
-          <p class="row"><button class="btn sub small" type="button" data-act="howtoReset">「つぎから ださない」に した せつめいを また だす</button></p>
           <h3>バックアップ</h3>
           <p>でんしゃの ばんごう（JANコード）を コピーして、メモなどに とって おけます。べつの スマホや、ホームがめんの アプリに うつす ときにも つかえます。試作品の「ばんごうを コピー」で とった ものも つかえます。</p>
           <p class="row"><button class="btn sub small" type="button" data-act="backupCopy">ばんごうを コピー</button></p>
@@ -143,6 +143,114 @@
     </section>
   </main>
 </div>
+
+<!-- ===== タイトル ===== -->
+<section id="vTitle" class="ttl hide" aria-label="タイトル">
+  <div class="tBg" aria-hidden="true">
+    <div class="tRays"></div>
+    <svg class="tCloud c1" viewBox="0 0 200 90"><use href="#tCloudShape"/></svg>
+    <svg class="tCloud c2" viewBox="0 0 200 90"><use href="#tCloudShape"/></svg>
+    <svg class="tCloud c3" viewBox="0 0 200 90"><use href="#tCloudShape"/></svg>
+    <svg class="tCity" viewBox="0 0 400 120" preserveAspectRatio="xMidYMax slice">
+      <g fill="#6fa6e6"><rect x="0" y="40" width="34" height="80"/><rect x="40" y="20" width="26" height="100"/><rect x="70" y="55" width="30" height="65"/><rect x="290" y="30" width="30" height="90"/><rect x="326" y="10" width="24" height="110"/><rect x="356" y="45" width="44" height="75"/><rect x="250" y="60" width="34" height="60"/><rect x="108" y="70" width="28" height="50"/></g>
+      <g fill="#4f86d0"><rect x="18" y="62" width="30" height="58"/><rect x="84" y="36" width="22" height="84"/><rect x="306" y="52" width="26" height="68"/><rect x="368" y="28" width="22" height="92"/></g>
+      <g fill="#cfe6ff" opacity=".8"><rect x="45" y="28" width="5" height="6"/><rect x="55" y="28" width="5" height="6"/><rect x="45" y="40" width="5" height="6"/><rect x="55" y="40" width="5" height="6"/><rect x="45" y="52" width="5" height="6"/><rect x="55" y="52" width="5" height="6"/><rect x="331" y="18" width="5" height="6"/><rect x="341" y="18" width="5" height="6"/><rect x="331" y="30" width="5" height="6"/><rect x="341" y="30" width="5" height="6"/><rect x="331" y="42" width="5" height="6"/><rect x="341" y="42" width="5" height="6"/><rect x="6" y="50" width="5" height="6"/><rect x="18" y="50" width="5" height="6"/><rect x="296" y="40" width="5" height="6"/><rect x="308" y="40" width="5" height="6"/><rect x="362" y="56" width="5" height="6"/><rect x="376" y="40" width="5" height="6"/></g>
+      <rect x="0" y="92" width="400" height="10" fill="#e9f3ff"/><rect x="0" y="102" width="400" height="18" fill="#c9def5"/>
+      <g fill="#e9f3ff"><rect x="20" y="102" width="8" height="18"/><rect x="80" y="102" width="8" height="18"/><rect x="140" y="102" width="8" height="18"/><rect x="200" y="102" width="8" height="18"/><rect x="260" y="102" width="8" height="18"/><rect x="320" y="102" width="8" height="18"/><rect x="380" y="102" width="8" height="18"/></g>
+    </svg>
+    <svg class="tGround" viewBox="0 0 400 200" preserveAspectRatio="xMidYMin slice">
+      <defs>
+        <linearGradient id="tGrass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fd34a"/><stop offset="1" stop-color="#3fae3a"/></linearGradient>
+      </defs>
+      <rect x="0" y="40" width="400" height="160" fill="url(#tGrass)"/>
+      <g fill="#58c443" stroke="#2f8f2f" stroke-width="2">
+        <circle cx="10" cy="40" r="34"/><circle cx="52" cy="30" r="30"/><circle cx="90" cy="46" r="26"/><circle cx="-6" cy="80" r="30"/>
+        <circle cx="390" cy="40" r="34"/><circle cx="348" cy="30" r="30"/><circle cx="310" cy="46" r="26"/><circle cx="406" cy="80" r="30"/>
+      </g>
+      <g fill="#7ddd5a"><circle cx="2" cy="28" r="14"/><circle cx="46" cy="18" r="12"/><circle cx="84" cy="36" r="10"/><circle cx="384" cy="28" r="14"/><circle cx="342" cy="18" r="12"/><circle cx="306" cy="36" r="10"/></g>
+      <!-- せんろ（おくから てまえへ ひろがる） -->
+      <path d="M170 44 L230 44 L330 200 L70 200 Z" fill="#d9b679"/>
+      <g stroke="#8b5a2b" stroke-linecap="round">
+        <line x1="166" y1="50" x2="234" y2="50" stroke-width="3"/><line x1="160" y1="60" x2="240" y2="60" stroke-width="3.5"/>
+        <line x1="152" y1="73" x2="248" y2="73" stroke-width="4"/><line x1="142" y1="89" x2="258" y2="89" stroke-width="5"/>
+        <line x1="129" y1="109" x2="271" y2="109" stroke-width="6"/><line x1="113" y1="134" x2="287" y2="134" stroke-width="7"/>
+        <line x1="93" y1="165" x2="307" y2="165" stroke-width="8"/><line x1="70" y1="200" x2="330" y2="200" stroke-width="9"/>
+      </g>
+      <g stroke="#9aa3ad" stroke-width="4" fill="none"><path d="M184 44 L110 200"/><path d="M216 44 L290 200"/></g>
+      <g stroke="#e9eef3" stroke-width="1.5" fill="none"><path d="M183 44 L109 200"/><path d="M215 44 L289 200"/></g>
+    </svg>
+  </div>
+
+  <div class="tMain">
+    <div class="tLogo">
+      <svg class="tArc" viewBox="0 0 400 220" aria-hidden="true">
+        <g transform="rotate(-14 200 110)" fill="none">
+          <ellipse cx="200" cy="112" rx="178" ry="74" stroke="#7a5534" stroke-width="16" stroke-dasharray="4 5"/>
+          <ellipse cx="200" cy="112" rx="172" ry="68" stroke="#b7aa98" stroke-width="3"/>
+          <ellipse cx="200" cy="112" rx="184" ry="80" stroke="#b7aa98" stroke-width="3"/>
+        </g>
+      </svg>
+      <svg class="tShin left" viewBox="0 0 320 130" aria-hidden="true"><use href="#tE5"/></svg>
+      <svg class="tShin right" viewBox="0 0 320 130" aria-hidden="true"><use href="#tN700"/></svg>
+      <div class="tBadge" aria-hidden="true">
+        <i class="sp s1"></i><i class="sp s2"></i><i class="sp s3"></i>
+        <svg viewBox="0 0 60 36"><use href="#tBarcode"/></svg>
+      </div>
+      <h1 class="tTitle">
+        <span class="tl l1" data-t="ピッと"><span class="f">ピッと</span></span>
+        <span class="tl l2" data-t="でんしゃ"><span class="f">でんしゃ</span></span>
+        <span class="tl l3" data-t="バトル"><span class="f">バトル</span></span>
+      </h1>
+      <p class="tRibbon"><span class="st">★</span>集めて、えらんで、<b>しょうぶ！</b><span class="st">★</span></p>
+    </div>
+    <div class="tBtns">
+      <button type="button" class="tBtn start" data-act="titleStart"><span class="ic"><svg viewBox="0 0 60 36"><use href="#tBarcode"/></svg></span><span class="tx">はじめる</span></button>
+      <button type="button" class="tBtn how" data-act="titleHowto"><span class="ic q">?</span><span class="tx">あそびかた</span></button>
+      <button type="button" class="tBtn set" data-act="titleSettings"><span class="ic"><svg viewBox="0 0 24 24"><use href="#tGear"/></svg></span><span class="tx">せってい</span></button>
+    </div>
+  </div>
+
+  <!-- タイトルで つかう 絵 -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="tCloudShape" viewBox="0 0 200 90">
+        <path d="M30 80 C5 80 5 50 30 48 C28 24 60 16 74 32 C82 6 126 4 134 30 C150 16 182 26 176 50 C198 52 196 80 172 80 Z" fill="#fff" stroke="#bfe0fb" stroke-width="3"/>
+        <path d="M40 72 C60 76 140 76 166 70" stroke="#dcefff" stroke-width="6" fill="none" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="tBarcode" viewBox="0 0 60 36">
+        <rect x="1.5" y="1.5" width="57" height="33" rx="5" fill="#fff" stroke="#1b2a5c" stroke-width="3"/>
+        <g fill="#1b2a5c"><rect x="8" y="7" width="3" height="22"/><rect x="13" y="7" width="1.5" height="22"/><rect x="16.5" y="7" width="3" height="22"/><rect x="21.5" y="7" width="1.5" height="22"/><rect x="25" y="7" width="4" height="22"/><rect x="31" y="7" width="1.5" height="22"/><rect x="34.5" y="7" width="3" height="22"/><rect x="39.5" y="7" width="1.5" height="22"/><rect x="43" y="7" width="3" height="22"/><rect x="48" y="7" width="1.5" height="22"/><rect x="51" y="7" width="2" height="22"/></g>
+      </symbol>
+      <symbol id="tGear" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M10.3 1h3.4l.5 3a8 8 0 0 1 2 .9l2.5-1.8 2.4 2.4-1.8 2.5c.4.6.7 1.3.9 2l3 .5v3.4l-3 .5a8 8 0 0 1-.9 2l1.8 2.5-2.4 2.4-2.5-1.8a8 8 0 0 1-2 .9l-.5 3h-3.4l-.5-3a8 8 0 0 1-2-.9l-2.5 1.8-2.4-2.4 1.8-2.5a8 8 0 0 1-.9-2l-3-.5v-3.4l3-.5c.2-.7.5-1.4.9-2L3.1 5.5l2.4-2.4L8 4.9c.6-.4 1.3-.7 2-.9zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/>
+      </symbol>
+      <!-- みどりと しろの しんかんせん（ひだりむき） -->
+      <symbol id="tE5" viewBox="0 0 320 130">
+        <path d="M14 96 C14 74 62 50 128 44 L320 40 L320 112 L38 112 C22 112 14 106 14 96 Z" fill="#f7fbff" stroke="#1b2a5c" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M44 72 C70 56 100 48 128 46 L320 42 L320 76 L120 78 C92 78 64 76 44 72 Z" fill="#2fc79c"/>
+        <path d="M44 72 C64 76 92 78 120 78 L320 76" stroke="#ff6fae" stroke-width="5" fill="none"/>
+        <path d="M66 60 C82 51 104 47 126 46 L132 60 C108 61 86 62 66 60 Z" fill="#203a6b"/>
+        <path d="M74 57 C88 52 104 50 118 49" stroke="#7fb7ff" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <g fill="#203a6b"><rect x="160" y="52" width="16" height="12" rx="3"/><rect x="184" y="52" width="16" height="12" rx="3"/><rect x="208" y="52" width="16" height="12" rx="3"/><rect x="256" y="52" width="16" height="12" rx="3"/><rect x="280" y="52" width="16" height="12" rx="3"/><rect x="304" y="52" width="16" height="12" rx="3"/></g>
+        <rect x="232" y="50" width="18" height="52" rx="3" fill="none" stroke="#9fb3c8" stroke-width="2.5"/>
+        <ellipse cx="34" cy="94" rx="7" ry="4" fill="#fff6b0" stroke="#1b2a5c" stroke-width="2"/>
+        <path d="M30 104 L320 104" stroke="#c7d3e0" stroke-width="5"/>
+        <g fill="#1b2a5c"><rect x="80" y="112" width="60" height="9" rx="3"/><rect x="230" y="112" width="70" height="9" rx="3"/></g>
+      </symbol>
+      <!-- しろと あおの しんかんせん（ひだりむき。みぎがわは はんてんして つかう） -->
+      <symbol id="tN700" viewBox="0 0 320 130">
+        <path d="M10 98 C10 84 40 70 82 58 C110 50 140 46 170 44 L320 42 L320 112 L34 112 C18 112 10 106 10 98 Z" fill="#f9fbff" stroke="#1b2a5c" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M20 100 C60 92 120 88 320 88 L320 96 C130 96 70 100 26 106 Z" fill="#1f5fd0"/>
+        <path d="M60 66 C86 54 116 48 150 46 L154 58 C124 59 94 62 60 66 Z" fill="#203a6b"/>
+        <path d="M70 62 C90 55 112 51 136 50" stroke="#7fb7ff" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <g fill="#203a6b"><rect x="184" y="54" width="14" height="11" rx="3"/><rect x="206" y="54" width="14" height="11" rx="3"/><rect x="228" y="54" width="14" height="11" rx="3"/><rect x="274" y="54" width="14" height="11" rx="3"/><rect x="296" y="54" width="14" height="11" rx="3"/></g>
+        <rect x="250" y="52" width="16" height="48" rx="3" fill="none" stroke="#9fb3c8" stroke-width="2.5"/>
+        <ellipse cx="30" cy="96" rx="7" ry="3.5" fill="#fff6b0" stroke="#1b2a5c" stroke-width="2"/>
+        <g fill="#1b2a5c"><rect x="70" y="112" width="60" height="9" rx="3"/><rect x="230" y="112" width="70" height="9" rx="3"/></g>
+      </symbol>
+    </defs>
+  </svg>
+</section>
 
 <!-- ===== たいせん（全画面） ===== -->
 <section id="vBattle" class="hide" aria-label="たいせん">
