@@ -52,8 +52,10 @@ async function newPhone(browser, {collection = [], name = '', size = SE, extra =
   return page;
 }
 
-// ひらいた ときの「でんしゃを あつめよう！」を とじる
+// タイトルの「はじめる」と、「でんしゃを あつめよう！」を とじる
 async function closeIntro(page) {
+  // ひらいた ときは タイトル画面 →「はじめる」
+  if (await page.$('#vTitle:not(.hide)')) await page.click('[data-act=titleStart]');
   await page.waitForSelector('#dlgLayer:not(.hide) .howto2', {timeout: 5000});
   assert.match(await page.textContent('#dlg h2'), /あつめよう/);
   await page.click('#dlg button:has-text("わかった")');
@@ -133,7 +135,23 @@ async function readHP(page) {
 async function testCpu(browser) {
   log('れんしゅう（コンピューター）');
   const page = await newPhone(browser, {collection: COLLECTION_A.slice(0, 3)});
-  await page.goto(BASE + '?test'); await closeIntro(page);
+  await page.goto(BASE + '?test');
+  // タイトル画面：あそびかた・せってい・はじめる
+  await page.waitForSelector('#vTitle:not(.hide) .tBtn.start');
+  await page.click('[data-act=titleHowto]');
+  assert.equal(await page.$$eval('#dlg .howto2 li', e => e.length), 6);
+  await page.click('#dlg button:has-text("わかった")');
+  await page.click('[data-act=titleSettings]');
+  await page.click('[data-act=setBgmToggle]');
+  assert.equal((await page.evaluate(() => window.__densha.bgmState())).on, false);
+  await page.click('[data-act=setBgmToggle]');
+  assert.equal((await page.evaluate(() => window.__densha.bgmState())).on, true);
+  await page.click('#dlg button:has-text("とじる")');
+  await closeIntro(page);
+  // ヘッダーの タイトルを おすと タイトル画面に もどる
+  await page.click('[data-act=toTitle]');
+  await page.waitForSelector('#vTitle:not(.hide)');
+  await closeIntro(page);
   await openMenu(page);
   // 「あつめる」に もどると、また せつめいが でる
   await page.click('#tabs [data-tab=collect]');
@@ -240,7 +258,8 @@ async function testOnline(browser) {
   await A.screenshot({path: path.join(OUT, 'online-team.png')});
   await Bp.click('#setTeamBtn');
   await Bp.waitForSelector('#teamWait:not(.hide)');
-  assert.match(await A.textContent('#teamBar'), /じゅんび OK/);
+  // A の 画面に とどくまで まつ（B の 画面の ほうが さきに かわる ことが ある）
+  await A.waitForFunction(() => /じゅんび OK/.test(document.getElementById('teamBar').textContent), null, {timeout: 10000});
   // B が えらびなおして、また けってい
   await Bp.click('#unsetBtn');
   await Bp.waitForSelector('#teamPick:not(.hide)');

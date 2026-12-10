@@ -216,6 +216,44 @@ function collectHowto() {
   $('dlg').classList.add('howtoDlg');
 }
 
+// ───────── タイトル ─────────
+function showTitle() {
+  closeDialog();
+  $('vTitle').classList.remove('hide');
+  $('app').setAttribute('aria-hidden', 'true');
+  document.body.style.overflow = 'hidden';
+}
+function hideTitle() {
+  $('vTitle').classList.add('hide');
+  $('app').removeAttribute('aria-hidden');
+  document.body.style.overflow = '';
+}
+const titleOpen = () => !$('vTitle').classList.contains('hide');
+// タイトルの「あそびかた」：あつめる と たたかう を まとめて
+function fullHowto() {
+  dialog(`<h2>あそびかた</h2>
+    <h3 class="howHead">📷 あつめる</h3><ol class="howto2">
+    <li><span class="n">1</span><span class="e">📷</span><span>おうちの しょうひんの <b>バーコード</b>を よみとる</span></li>
+    <li><span class="n">2</span><span class="e">🚃</span><span>でんしゃが <b>1だい</b> もらえる！</span></li></ol>
+    <h3 class="howHead">⚔ たたかう</h3><ol class="howto2">
+    <li><span class="n">1</span><span class="e">🚃</span><span>でんしゃを <b>5だい</b> えらぶ</span></li>
+    <li><span class="n">2</span><span class="e">👆</span><span>たたかわせる でんしゃを <b>1だい</b> タップ</span></li>
+    <li><span class="n">3</span><span class="e">✊✌️✋</span><span><b>じゃんけん</b>で しょうぶ！</span></li>
+    <li><span class="n">4</span><span class="e">🏁</span><span>あいての でんしゃを ぜんぶ とめたら かち！</span></li></ol>`,
+  [{label: 'わかった！', cls: 'go'}]);
+  $('dlg').classList.add('howtoDlg', 'tall');
+}
+// タイトルの「せってい」
+function settings() {
+  const row = (label, on, act) => `<div class="setRow"><span>${label}</span><button type="button" class="btn small ${on ? 'go' : 'off'}" data-act="${act}" aria-pressed="${on}">${on ? 'オン' : 'オフ'}</button></div>`;
+  const html = `<h2>せってい</h2><div class="setList">
+    ${row('🎵 BGM', isBgmOn(), 'setBgmToggle')}
+    ${row('🔊 こうかおん', !isMuted(), 'setSeToggle')}
+    <div class="setRow"><span>📖 みじかい せつめい</span><button type="button" class="btn small sub" data-act="howtoReset">また だす</button></div>
+    </div><p class="note" id="setMsg"></p>`;
+  dialog(html, [{label: 'とじる', cls: 'go'}]);
+}
+
 // ───────── へや ─────────
 const NET_TEXT = {
   offline: 'インターネットに つながって いないみたい。つながって いるか たしかめてね',
@@ -588,8 +626,21 @@ const ACT = {
   homeHelp() { homeHelp(); },
   howtoReset() {
     try { localStorage.removeItem(SKIP_KEY('collect')); localStorage.removeItem(SKIP_KEY('battle')); } catch (e) {}
-    $('adultMsg').textContent = 'せつめいを また だす ように したよ';
+    const m = $('setMsg') || $('adultMsg');
+    if (m) m.textContent = '「あつめる」と「たたかう」の せつめいを また だす ように したよ';
   },
+  // タイトル
+  titleStart() {
+    SE.start();
+    hideTitle();
+    go('collect');
+    if (!skipped('collect')) collectHowto();
+  },
+  titleHowto() { SE.tap(); fullHowto(); },
+  titleSettings() { SE.tap(); settings(); },
+  setBgmToggle() { setBgm(!isBgmOn()); syncSound(); settings(); },
+  setSeToggle() { setMuted(!isMuted()); syncSound(); if (!isMuted()) SE.tap(); settings(); },
+  toTitle() { if (app.room) return; SE.tap(); showTitle(); },
   homeTipClose() { try { localStorage.setItem('densha-hometip', '1'); } catch (e) {} showHomeTip(); },
   async backupCopy() {
     const text = store.exportText();
@@ -730,7 +781,7 @@ async function boot() {
   renderCollect();
   showHomeTip();
   go('collect');
-  if (!online.savedSession() && !skipped('collect')) collectHowto();
+  if (!online.savedSession()) showTitle();
   if (online.savedSession()) {
     try {
       const room = await online.resumeRoom();
