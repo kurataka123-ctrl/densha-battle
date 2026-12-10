@@ -52,6 +52,13 @@ async function newPhone(browser, {collection = [], name = '', size = SE, extra =
   return page;
 }
 
+// ひらいた ときの「でんしゃを あつめよう！」を とじる
+async function closeIntro(page) {
+  await page.waitForSelector('#dlgLayer:not(.hide) .howto2', {timeout: 5000});
+  assert.match(await page.textContent('#dlg h2'), /あつめよう/);
+  await page.click('#dlg button:has-text("わかった")');
+}
+
 // 「たたかう」を おすと、さきに あそびかたが 出る。「わかった！」で メニューへ
 async function openMenu(page) {
   await page.click('#tabs [data-tab=menu]');
@@ -126,8 +133,22 @@ async function readHP(page) {
 async function testCpu(browser) {
   log('れんしゅう（コンピューター）');
   const page = await newPhone(browser, {collection: COLLECTION_A.slice(0, 3)});
-  await page.goto(BASE + '?test');
+  await page.goto(BASE + '?test'); await closeIntro(page);
   await openMenu(page);
+  // 「あつめる」に もどると、また せつめいが でる
+  await page.click('#tabs [data-tab=collect]');
+  await closeIntro(page);
+  await page.waitForSelector('#vCollect:not(.hide)');
+  // 「つぎから ださない」に すると、もう でない
+  await page.click('#tabs [data-tab=menu]');
+  await page.waitForSelector('#dlgLayer:not(.hide) .howto2');
+  await page.check('#dlg [data-skip=battle]');
+  await page.click('#dlg button:has-text("わかった")');
+  await page.click('#tabs [data-tab=collect]');
+  await closeIntro(page);
+  await page.click('#tabs [data-tab=menu]');
+  await page.waitForSelector('#vMenu:not(.hide)');
+  assert.ok(await page.$eval('#dlgLayer', e => e.classList.contains('hide')), 'ださない はずの せつめいが でた');
   await page.click('[data-act=cpu]');
   await page.waitForSelector('#vTeam:not(.hide)');
   // 3だい しか ないので おためし 2だいが はいり、5だい えらばれて いる
@@ -173,8 +194,8 @@ async function testOnline(browser) {
   log('スマホ2台で たいせん（Firebase エミュレーター）');
   const A = await newPhone(browser, {collection: COLLECTION_A, name: 'たろう'});
   const Bp = await newPhone(browser, {collection: COLLECTION_B, name: 'はなこ'});
-  await A.goto(BASE + '?emu=1');
-  await Bp.goto(BASE + '?emu=1');
+  await A.goto(BASE + '?emu=1'); await closeIntro(A);
+  await Bp.goto(BASE + '?emu=1'); await closeIntro(Bp);
   // A：へやを つくる
   await openMenu(A);
   await A.click('[data-act=create]');
@@ -199,7 +220,7 @@ async function testOnline(browser) {
   assert.match(await Bp.textContent('#teamBar'), /たろう/);
   // 3人目は はいれない
   const C = await newPhone(browser, {collection: []});
-  await C.goto(BASE + '?emu=1');
+  await C.goto(BASE + '?emu=1'); await closeIntro(C);
   await openMenu(C);
   await C.click('[data-act=joinStart]');
   for (const d of code) await C.click(`#pad [data-k="${d}"]`);
@@ -348,7 +369,7 @@ async function testScan(browser) {
   log('バーコードを よむ');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'densha-'));
   const page = await newPhone(browser, {collection: []});
-  await page.goto(BASE + '?test');
+  await page.goto(BASE + '?test'); await closeIntro(page);
   // しゃしんから（少し かたむいて、ぼやけた もの も）
   const cases = [['4901234567894', {}], ['4549660000003', {angle: 8, blur: 1.2}], ['4512345678906', {mod: 3, angle: -6}]];
   for (const [code, opt] of cases) {
@@ -370,7 +391,7 @@ async function testScan(browser) {
   // カメラ（ニセの カメラに バーコードの 動画を ながす）
   const code = jan('491234567890');
   const helper = await newPhone(browser);
-  await helper.goto(BASE + '?test');
+  await helper.goto(BASE + '?test'); await closeIntro(helper);
   const png = path.join(tmp, 'cam.png');
   fs.writeFileSync(png, await barcodePNG(helper, code, {w: 1280, h: 720, mod: 5, angle: 3}));
   await helper.context().close();
@@ -378,7 +399,7 @@ async function testScan(browser) {
   execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-loop', '1', '-i', png, '-t', '2', '-r', '10', '-pix_fmt', 'yuv420p', y4m]);
   const camBrowser = await chromium.launch({...LAUNCH, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${y4m}`]});
   const cam = await newPhone(camBrowser, {extra: {permissions: ['camera']}});
-  await cam.goto(BASE + '?test');
+  await cam.goto(BASE + '?test'); await closeIntro(cam);
   await cam.click('[data-act=scan]');
   await cam.waitForTimeout(1500);
   await cam.screenshot({path: path.join(OUT, 'scan-camera.png')});
@@ -397,7 +418,7 @@ async function testLayout(browser) {
     ['iPhone 15', {width: 393, height: 659}], ['iPad', {width: 820, height: 1100}], ['横むき', {width: 667, height: 375}]];
   for (const [label, size] of sizes) {
     const page = await newPhone(browser, {collection: COLLECTION_A, size});
-    await page.goto(BASE + '?test');
+    await page.goto(BASE + '?test'); await closeIntro(page);
     await openMenu(page);
     await page.click('[data-act=cpu]');
     await page.waitForSelector('#vTeam:not(.hide)');

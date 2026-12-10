@@ -193,8 +193,26 @@ function howto(then) {
     <li><span class="n">1</span><span class="e">🚃</span><span>でんしゃを <b>5だい</b> えらぶ</span></li>
     <li><span class="n">2</span><span class="e">👆</span><span>たたかわせる でんしゃを <b>1だい</b> タップ</span></li>
     <li><span class="n">3</span><span class="e">✊✌️✋</span><span><b>じゃんけん</b>で しょうぶ！</span></li>
-    <li><span class="n">4</span><span class="e">🏁</span><span>あいての でんしゃを ぜんぶ とめたら かち！</span></li></ol>`,
+    <li><span class="n">4</span><span class="e">🏁</span><span>あいての でんしゃを ぜんぶ とめたら かち！</span></li></ol>${skipBox('battle')}`,
   [{label: 'わかった！', cls: 'go', act: then}]);
+  $('dlg').classList.add('howtoDlg');
+}
+
+// 「つぎから ださない」：せつめいごとに この スマホに おぼえる
+const SKIP_KEY = k => 'densha-skip-' + k;
+function skipped(k) { try { return localStorage.getItem(SKIP_KEY(k)) === '1'; } catch (e) { return false; } }
+const skipBox = k => `<label class="skipBox"><input type="checkbox" data-skip="${k}"${skipped(k) ? ' checked' : ''}> つぎから ださない</label>`;
+document.addEventListener('change', e => {
+  const k = e.target.dataset && e.target.dataset.skip;
+  if (k) try { localStorage.setItem(SKIP_KEY(k), e.target.checked ? '1' : '0'); } catch (err) {}
+});
+
+function collectHowto() {
+  dialog(`<h2>でんしゃを あつめよう！</h2><ol class="howto2">
+    <li><span class="n">1</span><span class="e">📷</span><span>おうちの しょうひんの <b>バーコード</b>を よみとる</span></li>
+    <li><span class="n">2</span><span class="e">🚃</span><span>でんしゃが <b>1だい</b> もらえる！</span></li>
+    <li><span class="n">3</span><span class="e">⚔</span><span>あつめた でんしゃで たたかおう</span></li></ol>${skipBox('collect')}`,
+  [{label: 'わかった！', cls: 'go'}]);
   $('dlg').classList.add('howtoDlg');
 }
 
@@ -547,7 +565,9 @@ const ACT = {
     if (app.room) return;
     const v = el.dataset.tab;
     // 「たたかう」を おしたら、まず みじかい あそびかたを 見せてから 中に はいる
-    if (v === 'menu' && app.view === 'collect') { SE.tap(); howto(() => go('menu')); return; }
+    if (v === 'menu' && app.view === 'collect' && !skipped('battle')) { SE.tap(); howto(() => go('menu')); return; }
+    // 「あつめる」に もどる ときも、みじかい せつめいを 見せる
+    if (v === 'collect' && app.view !== 'collect' && !skipped('collect')) { SE.tap(); collectHowto(); go('collect'); return; }
     go(v);
   },
   howto() { SE.tap(); howto(); },
@@ -566,6 +586,10 @@ const ACT = {
   },
   getClose() { $('getLayer').classList.add('hide'); },
   homeHelp() { homeHelp(); },
+  howtoReset() {
+    try { localStorage.removeItem(SKIP_KEY('collect')); localStorage.removeItem(SKIP_KEY('battle')); } catch (e) {}
+    $('adultMsg').textContent = 'せつめいを また だす ように したよ';
+  },
   homeTipClose() { try { localStorage.setItem('densha-hometip', '1'); } catch (e) {} showHomeTip(); },
   async backupCopy() {
     const text = store.exportText();
@@ -706,6 +730,7 @@ async function boot() {
   renderCollect();
   showHomeTip();
   go('collect');
+  if (!online.savedSession() && !skipped('collect')) collectHowto();
   if (online.savedSession()) {
     try {
       const room = await online.resumeRoom();

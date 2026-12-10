@@ -258,6 +258,8 @@ details[open] > summary { margin-bottom: 6px; }
 .howto2 .n { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--y); color: #14213a; display: grid; place-items: center; font-size: 16px; }
 .howto2 .e { flex: none; font-size: 24px; min-width: 34px; text-align: center; }
 .howto2 b { color: var(--p1); }
+.skipBox { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; font-size: 15px; color: var(--sub); font-weight: 800; cursor: pointer; }
+.skipBox input { width: 22px; height: 22px; margin: 0; accent-color: var(--ok); }
 .dlg ol { text-align: left; padding-left: 1.3em; } .dlg li { margin: 6px 0; }
 .confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 60; }
 .confetti i { position: absolute; top: -20px; width: 10px; height: 16px; border-radius: 2px; animation: fall linear forwards; }
