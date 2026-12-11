@@ -1,6 +1,6 @@
 // 画面の テスト（本物の ブラウザで 2台の スマホを まねて あそぶ）。
 // Firebase エミュレーターの 上で うごかす：  cd tools && npm run test:e2e
-//   node tools/test/e2e.mjs [cpu|online|scan|layout|all]   （エミュレーターが いるのは online）
+//   node tools/test/e2e.mjs [cpu|online|scan|layout|cars|all]   （エミュレーターが いるのは online）
 import {createRequire} from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -117,9 +117,16 @@ async function playToEnd(pages, {onRound} = {}) {
 }
 
 // しょうぶの ようすを うつす（みせあいが はじまって 少し たってから）
+// 2人とも えらぶと、がめん いっぱいの えんしゅつ：じゃーん → ぽん！ → とっしん
 async function shotReveal(page, name) {
   await page.waitForFunction(() => ['reveal', 'over'].includes(window.__densha.B.phase), null, {timeout: 15000});
-  await page.waitForTimeout(1300);
+  assert.ok(await page.$eval('#bArena', e => !e.classList.contains('hide')), 'えんしゅつが でない');
+  assert.match(await page.textContent('#aCall'), /じゃーん|けーん/);
+  await page.screenshot({path: path.join(OUT, name.replace('.png', '-1jan.png'))});
+  await page.waitForFunction(() => /ぽん|かち|まけ|あいこ/.test(document.getElementById('aCall').textContent), null, {timeout: 5000});
+  await page.screenshot({path: path.join(OUT, name.replace('.png', '-2pon.png'))});
+  await page.waitForFunction(() => /かち|まけ|あいこ/.test(document.getElementById('aCall').textContent), null, {timeout: 5000});
+  await page.waitForTimeout(800);
   await page.screenshot({path: path.join(OUT, name)});
 }
 
@@ -139,7 +146,7 @@ async function testCpu(browser) {
   // タイトル画面：あそびかた・せってい・はじめる
   await page.waitForSelector('#vTitle:not(.hide) .tBtn.start');
   await page.click('[data-act=titleHowto]');
-  assert.equal(await page.$$eval('#dlg .howto2 li', e => e.length), 6);
+  assert.equal(await page.$$eval('#dlg .howto2 li', e => e.length), 9); // あつめる2・たたかう4・くるま3
   await page.click('#dlg button:has-text("わかった")');
   await page.click('[data-act=titleSettings]');
   await page.click('[data-act=setBgmToggle]');
@@ -430,6 +437,64 @@ async function testScan(browser) {
   await camBrowser.close();
 }
 
+// ───── 5. くるまの とくしゅこうか（コンピューターの チームと えらびを きめて うつす） ─────
+async function testCars(browser) {
+  log('くるまの とくしゅこうか');
+  const {makeTrain} = await import('../../js/trains.js');
+  // pred に あう JAN を さがす（毎回 同じ ものが みつかる）
+  let seq = 0;
+  const used = new Set();
+  const findJ = pred => { for (;;) { const j = jan('4' + String(1e10 + seq++).slice(1) + '0'); if (!used.has(j) && pred(makeTrain(j))) { used.add(j); return j; } } };
+  const plain = pred => findJ(t => !t.car && !t.shin && pred(t));
+  const filler = n => Array.from({length: n}, () => plain(t => t.speed >= 100));
+  const scenes = [
+    // パトカー（グー）が パーの さくらトラムに まける → のこる → トラムは つぎ おやすみ
+    {name: 'police', me: [findJ(t => t.ab === 'police' && t.hand === 0), ...filler(4)], opp: [plain(t => t.hand === 2 && t.speed === 40), ...filler(4)], pick: [0, 0], fx: /つかまえた/, after: async page => {
+      assert.ok(await page.$eval('#oc0', e => e.classList.contains('jailed')), 'おやすみ に なって いない');
+    }},
+    // きゅうきゅうしゃ：あいこで へった なかまを なおす
+    {name: 'heal', me: [findJ(t => t.ab === 'heal'), plain(t => t.hand === 0 && t.speed === 130), ...filler(3)], opp: [plain(t => t.hand === 0 && t.speed === 110), ...filler(4)], pick: [1, 0], fx: /なおした/, after: async page => {
+      assert.equal(await page.textContent('#mc1 .n'), '120/130');
+    }},
+    // シエンタ・フィット：まけても 1かいめは ふせぐ
+    {name: 'guard', me: [findJ(t => t.ab === 'guard' && t.hand === 0), ...filler(4)], opp: [plain(t => t.hand === 2 && t.speed === 40), ...filler(4)], pick: [0, 0], fx: /ふせいだ/, after: async page => {
+      assert.equal(await page.textContent('#mc0 .n'), '100/100');
+    }},
+  ];
+  // よこむきでも はみださない
+  scenes.push({...scenes[0], name: 'police-landscape', size: {width: 667, height: 375}});
+  for (const sc of scenes) {
+    const page = await newPhone(browser, {collection: sc.me.slice().reverse(), size: sc.size || SE}); // えらぶ がめんは あたらしい じゅん
+    await page.goto(BASE + '?test'); await closeIntro(page);
+    await openMenu(page);
+    await page.click('[data-act=cpu]');
+    await page.waitForSelector('#vTeam:not(.hide)');
+    await page.click('#setTeamBtn');
+    await page.waitForSelector('#vBattle:not(.hide)');
+    // コンピューターの チームを きめて、かってに えらばない ように する
+    await page.evaluate(opp => { const r = window.__densha.app.room; r.ready = () => {}; r.oppTeam = opp; r.emit(); }, sc.opp);
+    await page.waitForFunction(() => window.__densha.B.phase === 'choose', null, {timeout: 10000});
+    await page.evaluate(i => { window.__densha.app.room.cpuChoice = i; }, sc.pick[1]);
+    await page.click(`#mc${sc.pick[0]}`);
+    try {
+      await page.waitForFunction(re => [...document.querySelectorAll('#aFx .fx')].some(e => new RegExp(re).test(e.textContent)), sc.fx.source, {timeout: 10000});
+    } catch (e) {
+      console.log(await page.evaluate(() => { const d = window.__densha; return JSON.stringify({phase: d.B.phase, rounds: d.app.rs.rounds, fx: document.getElementById('aFx') && document.getElementById('aFx').textContent, room: d.app.room.oppTeam}); }), page.errors);
+      throw e;
+    }
+    await page.waitForTimeout(400);
+    await page.screenshot({path: path.join(OUT, `car-${sc.name}.png`)});
+    const box = await page.$eval('#bArena .aBox', e => { const r = e.getBoundingClientRect(); return {top: r.top, bottom: r.bottom, vh: innerHeight}; });
+    assert.ok(box.top >= 0 && box.bottom <= box.vh + 0.5, `${sc.name}: えんしゅつが はみだし ${JSON.stringify(box)}`);
+    await page.waitForFunction(() => window.__densha.B.phase === 'choose', null, {timeout: 15000});
+    await sc.after(page);
+    await page.screenshot({path: path.join(OUT, `car-${sc.name}-board.png`)});
+    assert.deepEqual(page.errors, []);
+    log(`  ${sc.name} OK`);
+    await page.context().close();
+  }
+}
+
 // ───── 4. いろいろな 画面の 大きさ ─────
 async function testLayout(browser) {
   log('画面の 大きさ');
@@ -457,6 +522,7 @@ let failed = false;
 try {
   if (only === 'all' || only === 'cpu') await testCpu(browser);
   if (only === 'all' || only === 'layout') await testLayout(browser);
+  if (only === 'all' || only === 'cars') await testCars(browser);
   if (only === 'all' || only === 'scan') await testScan(browser);
   if (only === 'all' || only === 'online') await testOnline(browser);
   log('ぜんぶ OK');

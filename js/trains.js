@@ -6,11 +6,16 @@
 // 公開した あとは かえないこと（かえるときは 前の表も のこす）。
 // この表は 試作品（v4）と まったく 同じ。tools/fixtures の テストで たしかめている。
 
-export const GEN_VER = 'v4';
+const SEED_VER = 'v4';   // でんしゃを きめる 乱数の たね（試作品と 同じ。かえないこと）
+const CAR_VER = 'v5';    // パトカー・きゅうきゅうしゃ を きめる 乱数の たね（かえないこと）
+// ゲームの データの バージョン。ちがう スマホどうしでは あそばない（へやに 書く gv）。
+// v5：パトカー・きゅうきゅうしゃ・くるまの とくしゅこうか を くわえた
+export const GEN_VER = 'v5';
 
 // 愛称と 営業最高速度（2026年12月に 公式サイト等で 確認）。色は だいたいの イメージ。
 // w: でやすさ（大きいほど でやすい）。地元の 路線を でやすく、しんかんせんを でにくく。
-// s: しんかんせん（1チーム 1だいまで）、car: ひみつキャラ（くるま）
+// s: しんかんせん（1チーム 1だいまで）、car: くるま（1チーム 1だいまで）
+// ab: くるまの とくしゅこうか（battle.js）。guard=1かいだけ こうげき むこう、police=パトカー、heal=きゅうきゅうしゃ
 export const TRAINS = [
   {n:'はやぶさ',k:'E5系 しんかんせん',v:320,sh:'bullet',c1:'#1f8a5b',c2:'#e85b9a',s:1,w:1},
   {n:'こまち',k:'E6系 しんかんせん',v:320,sh:'bullet',c1:'#d0103a',c2:'#b8b8c8',s:1,w:1},
@@ -37,9 +42,24 @@ export const TRAINS = [
   {n:'デゴイチ',k:'D51形 じょうき きかんしゃ',v:85,sh:'sl',c1:'#2a2a2a',c2:'#c0392b',w:3},
   {n:'さくらトラム',k:'都電荒川線',v:40,sh:'tram',c1:'#d93d8f',c2:'#f4f6fa',w:3},
   // ひみつキャラ（くるま）。メーカーは 最高速度を 公表していないので、高速道路の 法定最高速度 100km/h にした
-  {n:'シエンタ',k:'くるま（ひみつキャラ）',v:100,sh:'van',c1:'#1fa58a',c2:'#14213a',w:1.5,car:1},
-  {n:'フィット',k:'くるま（ひみつキャラ）',v:100,sh:'hatch',c1:'#7fb0dc',c2:'#14213a',w:1.5,car:1},
+  {n:'シエンタ',k:'くるま（ひみつキャラ）',v:100,sh:'van',c1:'#1fa58a',c2:'#14213a',w:1.5,car:1,ab:'guard'},
+  {n:'フィット',k:'くるま（ひみつキャラ）',v:100,sh:'hatch',c1:'#7fb0dc',c2:'#14213a',w:1.5,car:1,ab:'guard'},
 ];
+
+// v5 で ふえた くるま。上の TRAINS の 表には いれない（いれると 今までの でんしゃが ほとんど かわってしまう）。
+// かわりに、べつの 乱数で p の わりあいだけ、v4 の でんしゃを この くるまに おきかえる。
+// 速度は 高速道路での 緊急自動車の 最高速度 100km/h にした
+export const NEW_CARS = [
+  {n:'パトカー',k:'くるま（けいさつ）',v:100,sh:'police',c1:'#14213a',c2:'#f4f6fa',p:0.03,car:1,ab:'police'},
+  {n:'きゅうきゅうしゃ',k:'くるま（しょうぼう）',v:100,sh:'ambulance',c1:'#f4f6fa',c2:'#d0103a',p:0.03,car:1,ab:'heal'},
+];
+
+// とくしゅこうかの せつめい（カードに だす みじかい ことば と、くわしい ことば）
+export const ABILITY = {
+  guard: {tag:'🛡 1かい ガード', long:'1かいだけ こうげきを はねかえす'},
+  police: {tag:'🚓 つかまえる', long:'のこって いると、こうげきして きた あいての でんしゃは つぎ だせない'},
+  heal: {tag:'🚑 なおす', long:'のこって いると、まいかい いちばん へった なかまを 100 なおす'},
+};
 
 // じゃんけんの て。0=グー 1=チョキ 2=パー
 export const HANDS = [{n:'グー',e:'✊'},{n:'チョキ',e:'✌️'},{n:'パー',e:'✋'}];
@@ -67,11 +87,14 @@ const cache = new Map();
 export function makeTrain(jan){
   const hit = cache.get(jan);
   if(hit) return hit;
-  const r=rng(fnv(GEN_VER+':'+jan));
+  const r=rng(fnv(SEED_VER+':'+jan));
   let x=r()*TOTAL_W,ty=TRAINS[0];
   for(const t of TRAINS){if((x-=t.w)<0){ty=t;break}}
   const hand=Math.floor(r()*3);
-  const out=Object.freeze({jan,name:ty.n,kind:ty.k,sh:ty.sh,speed:ty.v,hand,c1:ty.c1,c2:ty.c2,shin:!!ty.s,car:!!ty.car});
+  // v5：べつの 乱数で、すこしだけ パトカー・きゅうきゅうしゃ に おきかえる（じゃんけんの 手は そのまま）
+  let y=rng(fnv(CAR_VER+':'+jan))();
+  for(const t of NEW_CARS){if((y-=t.p)<0){ty=t;break}}
+  const out=Object.freeze({jan,name:ty.n,kind:ty.k,sh:ty.sh,speed:ty.v,hand,c1:ty.c1,c2:ty.c2,shin:!!ty.s,car:!!ty.car,ab:ty.ab||null});
   cache.set(jan,out);
   return out;
 }
@@ -84,15 +107,15 @@ export function randomJAN(){
   return s+(10-sum%10)%10;
 }
 
-// おためし でんしゃを n だい つくる。しんかんせんは チームで 1だいまで、同じ コードは つかわない
-export function randomTeamJANs(n, {avoid=[], shinAlready=false}={}){
-  const out=[];const used=new Set(avoid);let shin=shinAlready;
+// おためし でんしゃを n だい つくる。しんかんせん・くるまは チームで 1だいずつまで、同じ コードは つかわない
+export function randomTeamJANs(n, {avoid=[], shinAlready=false, carAlready=false}={}){
+  const out=[];const used=new Set(avoid);let shin=shinAlready,car=carAlready;
   while(out.length<n){
     const j=randomJAN();
     if(used.has(j))continue;
     const t=makeTrain(j);
-    if(t.shin&&shin)continue;
-    shin=shin||t.shin;used.add(j);out.push(j);
+    if((t.shin&&shin)||(t.car&&car))continue;
+    shin=shin||t.shin;car=car||t.car;used.add(j);out.push(j);
   }
   return out;
 }

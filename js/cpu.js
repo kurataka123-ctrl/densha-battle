@@ -45,7 +45,7 @@ export class CpuRoom {
       this.cpuTimer = null;
       const sim = replay(this.myTeam, this.oppTeam, this.rounds);
       if (sim.over) return;
-      this.cpuChoice = cpuPick(sim.teams[1]);
+      this.cpuChoice = cpuPick(sim.teams[1], Math.random, sim.block[1]);
       this.emit();
       this.settle();
     }, 700 + Math.random() * 1300);
