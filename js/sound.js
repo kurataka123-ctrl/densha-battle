@@ -126,6 +126,19 @@ export const SE = {
     [[392, .22], [330, .22], [262, .5]].reduce((t, [f, d]) => { tone(t, f, d + .05, {type: 'triangle', vol: .12}); return t + d * .9; }, 0);
     hiss(.9, .9, {vol: .1, type: 'highpass', f: 2500});
   }),
+  // じゃーん・けーん：ドラムロールの かわりに 2つの 音
+  jan: () => play(() => { tone(0, 523, .32, {type: 'triangle', vol: .12}); }),
+  ken: () => play(() => { tone(0, 659, .32, {type: 'triangle', vol: .12}); }),
+  // ぽん！
+  pon: () => play(() => { tone(0, 1047, .2, {type: 'square', vol: .06}); clack(0); }),
+  // はしりだす：ブーン
+  dash: () => play(() => { tone(0, 220, .45, {type: 'sawtooth', vol: .04, f2: 660}); }),
+  // ガード（シエンタ・フィット）：キーン
+  guard: () => play(() => { bell(0, 1568, .5, .08); bell(.06, 2093, .6, .06); }),
+  // きゅうきゅうしゃ：ピーポー
+  heal: () => play(() => { tone(0, 960, .32, {type: 'square', vol: .035}); tone(.34, 770, .32, {type: 'square', vol: .035}); }),
+  // パトカー：ウー
+  siren: () => play(() => { tone(0, 600, .7, {type: 'sawtooth', vol: .03, f2: 1100}); }),
   // あいてが へやに はいった：ドアの ピンポーン
   join: () => play(() => { bell(0, 659, .5); bell(.35, 523, .8); }),
 };

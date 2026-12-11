@@ -106,6 +106,7 @@ details[open] > summary { margin-bottom: 6px; }
 .tags { position: absolute; top: 12px; right: 6px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
 .tag { color: #fff; font-size: 11px; font-weight: 800; border-radius: 20px; padding: 1px 8px; background: #c9a400; white-space: nowrap; }
 .tag.car { background: #8a4fd8; } .tag.old { background: var(--p1); } .tag.try { background: #53627c; }
+.tc .abl { align-self: flex-start; margin-top: 3px; color: #fff; background: #0d7f86; border-radius: 20px; padding: 1px 8px; font-size: 12px; font-weight: 800; white-space: nowrap; }
 .del { border: 0; background: none; color: var(--sub); font-size: 13px; font-weight: 800; cursor: pointer; min-height: 36px; padding: 0 2px 0 6px; flex: none; }
 .del.sure { color: var(--p1); }
 .empty { border: 3px dashed #c9d3e6; border-radius: 16px; display: grid; place-items: center; min-height: 140px; color: var(--sub); font-weight: 800; text-align: center; padding: 8px; }
@@ -211,6 +212,72 @@ details[open] > summary { margin-bottom: 6px; }
 .info.ready { background: #dff5e8; color: #0d6b36; }
 @media (prefers-color-scheme: dark) { .info.ready { background: #123d26; color: #bff0d3; } }
 @media (max-height: 560px) { .bTop, .bOppHead { min-height: 28px; font-size: 15px; } .bTop button { height: 26px; } .oc svg { max-height: 26px; } .oc .h { font-size: 17px; } }
+/* カードの すみの しるし（🚓 おやすみ・🛡 ガード） */
+.card .st, .oc .st { position: absolute; left: 3px; top: 2px; z-index: 1; pointer-events: none; }
+.oc .st { left: 1px; top: 1px; }
+.st b { display: inline-block; border-radius: 10px; font-size: 11px; line-height: 1.4; padding: 0 5px; font-weight: 800; }
+.st .jail { background: #14213a; color: #fff; } .st .shield { background: #0d7f86; color: #fff; }
+.oc .st .jail { font-size: 9px; padding: 0 3px; }
+.jailed { opacity: .55; }
+.bMid .jailMsg { color: var(--p1); }
+
+/* しょうぶの えんしゅつ：がめん いっぱい */
+.arena { position: absolute; inset: 0; z-index: 5; background: radial-gradient(circle at 50% 45%, #2a4a80, #0b1424 75%); display: grid; place-items: center; padding: 10px; color: #fff; text-align: center; animation: aIn .25s ease-out; }
+@keyframes aIn { from { opacity: 0; } }
+.aBox { width: min(100%, 720px); display: grid; gap: 12px; }
+.aCall { font-weight: 800; font-size: clamp(40px, 13vw, 68px); line-height: 1.1; color: var(--y); text-shadow: 0 4px 0 #0008; min-height: 1.15em; animation: callIn .3s ease-out; }
+.aCall.pon { color: #fff; animation: callPop .35s cubic-bezier(.2, .9, .3, 1.6); }
+.aCall.res.win { color: #5fe39a; } .aCall.res.lose { color: #ff8a84; } .aCall.res.tie { color: var(--y); }
+.aCall.res { animation: callPop .35s cubic-bezier(.2, .9, .3, 1.6); }
+@keyframes callIn { from { transform: scale(.7); opacity: 0; } }
+@keyframes callPop { from { transform: scale(.3); } }
+.aRow { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: 4px; }
+.aSide { border-radius: 16px; padding: 6px 4px 8px; background: #ffffff14; border: 3px solid var(--me); position: relative; }
+.aSide.op { border-color: var(--op); }
+.aWho { display: inline-block; font-weight: 800; font-size: 14px; border-radius: 10px; padding: 0 10px; background: var(--me); }
+.aSide.op .aWho { background: var(--op); }
+.aHand { font-size: clamp(54px, 17vw, 84px); line-height: 1.1; }
+.aHand.shake { animation: fist .35s ease-in-out infinite alternate; }
+@keyframes fist { from { transform: translateY(-10px) rotate(-8deg); } to { transform: translateY(6px) rotate(8deg); } }
+.aHand.popH { animation: popIn .35s cubic-bezier(.2, .9, .3, 1.6); }
+.aTrain { position: relative; }
+.aRun svg { width: 100%; height: auto; display: block; }
+.aNm { font-weight: 800; font-size: clamp(14px, 4.4vw, 18px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aHp { display: flex; align-items: center; gap: 4px; padding: 0 4px; } .aHp .hp { flex: 1; margin: 0; height: 10px; } .aHp b { font-size: 15px; min-width: 2.2em; text-align: right; }
+.aHp .hp i { transition: width .5s ease-out; }
+.aVs { font-weight: 800; font-size: 22px; color: var(--y); align-self: center; text-shadow: 0 2px 0 #0008; }
+/* とっしん：かった でんしゃが あいての ほうへ はしって ぶつかり、もどる */
+.dashR { animation: dashR2 .7s cubic-bezier(.5, 0, .5, 1) both; } .dashL { animation: dashL2 .7s cubic-bezier(.5, 0, .5, 1) both; }
+@keyframes dashR2 { 0% { transform: none; } 15% { transform: translateX(-12%); } 50% { transform: translateX(115%) scale(1.08); } 62% { transform: translateX(100%); } 100% { transform: none; } }
+@keyframes dashL2 { 0% { transform: none; } 15% { transform: translateX(12%); } 50% { transform: translateX(-115%) scale(1.08); } 62% { transform: translateX(-100%); } 100% { transform: none; } }
+/* あいこ：りょうほうが まんなかで ぶつかる */
+.bumpR { animation: bumpR .7s cubic-bezier(.5, 0, .5, 1) both; } .bumpL { animation: bumpL .7s cubic-bezier(.5, 0, .5, 1) both; }
+@keyframes bumpR { 15% { transform: translateX(-10%); } 50% { transform: translateX(55%); } 62% { transform: translateX(42%); } 100% { transform: none; } }
+@keyframes bumpL { 15% { transform: translateX(10%); } 50% { transform: translateX(-55%); } 62% { transform: translateX(-42%); } 100% { transform: none; } }
+.aSide.hit .aRun { animation: hitShake .5s ease-out; }
+@keyframes hitShake { 15% { transform: translateX(-10px) rotate(-5deg); } 35% { transform: translateX(10px) rotate(4deg); } 60% { transform: translateX(-6px); } 80% { transform: translateX(3px); } }
+.aSide.hit::after { content: ''; position: absolute; inset: 0; border-radius: 14px; background: #fff; opacity: 0; animation: flash .4s ease-out; pointer-events: none; }
+@keyframes flash { 0% { opacity: .8; } 100% { opacity: 0; } }
+.aSide.down .aRun { filter: grayscale(1); opacity: .5; transition: filter .6s .4s, opacity .6s .4s; }
+.aSide.guarded .aRun { filter: drop-shadow(0 0 10px #5fe3f0); }
+.aDm { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.aDm span { font-weight: 800; animation: popIn .4s cubic-bezier(.2, .9, .3, 1.6) both; text-shadow: 0 3px 0 #000a; }
+.aDm .minus { font-size: clamp(30px, 10vw, 48px); color: #ff5a52; }
+.aDm .guard { font-size: clamp(18px, 5.6vw, 26px); color: #5fe3f0; background: #0b1424cc; border-radius: 12px; padding: 0 8px; }
+.aFx { display: grid; gap: 6px; min-height: 2em; }
+.aFx .fx { margin: 0; font-weight: 800; font-size: clamp(15px, 4.6vw, 20px); line-height: 1.35; border-radius: 12px; padding: 6px 10px; background: #ffffff1c; border-left: 6px solid var(--me); text-align: left; animation: callIn .3s ease-out; }
+.aFx .fx.op { border-left-color: var(--op); }
+/* よこむきの スマホ：ひだりに かけごえと こうか、みぎに しょうぶ */
+@media (orientation: landscape) and (max-height: 520px) {
+  .aBox { width: min(100%, 900px); grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: auto 1fr; align-items: center; column-gap: 10px; }
+  .aCall { grid-column: 1; grid-row: 1; font-size: clamp(32px, 9vh, 52px); }
+  .aFx { grid-column: 1; grid-row: 2; align-self: start; }
+  .aFx .fx { font-size: 15px; padding: 4px 8px; }
+  .aRow { grid-column: 2; grid-row: 1 / -1; }
+  .aHand { font-size: clamp(40px, 14vh, 64px); }
+  .aRun svg { max-height: 30vh; }
+}
+
 /* よこむきの スマホ：左に あいてと しょうぶ、右に じぶんの でんしゃ */
 @media (orientation: landscape) and (max-height: 520px) {
   .bwrap { max-width: 960px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); column-gap: 8px; row-gap: 5px; }
@@ -245,6 +312,9 @@ details[open] > summary { margin-bottom: 6px; }
 .getBox .spd { font-size: 30px; }
 .getBox .hand { font-size: 38px; }
 .getBox .gone { color: var(--sub); font-size: 15px; font-weight: 800; }
+.getBox .abil { background: #e0f5f6; color: #0b5d63; border-radius: 12px; padding: 6px 10px; font-size: 16px; font-weight: 800; margin: 8px 0 0; }
+@media (prefers-color-scheme: dark) { .getBox .abil { background: #0b3236; color: #bdf0f3; } }
+.howto2.cars li { font-size: 15px; }
 .getBox .btn { width: 100%; margin-top: 10px; }
 
 /* ── ダイアログ ── */

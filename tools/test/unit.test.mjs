@@ -2,19 +2,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {makeTrain, checkJAN, randomJAN, randomTeamJANs, findJANs, TRAINS, GEN_VER} from '../../js/trains.js';
-import {judge, damage, replay, teamProblem, cpuPick, makeTeam} from '../../js/battle.js';
+import {makeTrain, checkJAN, randomJAN, randomTeamJANs, findJANs, TRAINS, GEN_VER, NEW_CARS} from '../../js/trains.js';
+import {judge, damage, replay, teamProblem, cpuPick, makeTeam, canPick} from '../../js/battle.js';
 import {commitHash, randomSalt} from '../../js/commit.js';
 
 const fixture = JSON.parse(fs.readFileSync(new URL('../fixtures/trains-v4.json', import.meta.url), 'utf8'));
 
-test('でんしゃ生成は 試作品（v4）と まったく 同じ', () => {
-  assert.equal(GEN_VER, 'v4');
+test('でんしゃ生成：パトカー・きゅうきゅうしゃ に かわった もの いがいは 試作品（v4）と まったく 同じ', () => {
+  assert.equal(GEN_VER, 'v5');
   assert.equal(TRAINS.length, 26);
+  let changed = 0;
   for (const [jan, name, speed, hand] of fixture.rows) {
     const t = makeTrain(jan);
+    assert.equal(t.hand, hand, jan); // じゃんけんの 手は かわらない
+    if (t.ab === 'police' || t.ab === 'heal') { changed++; continue; }
     assert.deepEqual([t.name, t.speed, t.hand], [name, speed, hand], jan);
   }
+  // かわるのは 6% くらい
+  assert.ok(changed / fixture.rows.length < 0.1, `changed ${changed}/${fixture.rows.length}`);
 });
 
 test('チェックディジット', () => {
@@ -26,20 +31,27 @@ test('チェックディジット', () => {
   for (let i = 0; i < 200; i++) assert.ok(checkJAN(randomJAN()));
 });
 
-test('でやすさ：しんかんせん 約8%、ひみつキャラ 約3%', () => {
-  let shin = 0, car = 0; const N = 40000;
-  for (let i = 0; i < N; i++) { const t = makeTrain(randomJAN()); shin += t.shin; car += t.car; }
-  assert.ok(Math.abs(shin / N - 0.081) < 0.01, `shin ${shin / N}`);
-  assert.ok(Math.abs(car / N - 0.035) < 0.008, `car ${car / N}`);
+test('でやすさ：しんかんせん 約8%、シエンタ・フィット 約3%、パトカー・きゅうきゅうしゃ 3%ずつ', () => {
+  let shin = 0, guard = 0, police = 0, heal = 0; const N = 40000;
+  for (let i = 0; i < N; i++) {
+    const t = makeTrain(randomJAN());
+    shin += t.shin; guard += t.ab === 'guard'; police += t.ab === 'police'; heal += t.ab === 'heal';
+  }
+  assert.ok(Math.abs(shin / N - 0.076) < 0.01, `shin ${shin / N}`);
+  assert.ok(Math.abs(guard / N - 0.035 * 0.94) < 0.008, `guard ${guard / N}`);
+  assert.ok(Math.abs(police / N - NEW_CARS[0].p) < 0.006, `police ${police / N}`);
+  assert.ok(Math.abs(heal / N - NEW_CARS[1].p) < 0.006, `heal ${heal / N}`);
 });
 
-test('おためし チームは しんかんせん 1だいまで・重複なし', () => {
+test('おためし チームは しんかんせん・くるま 1だいずつまで・重複なし', () => {
   for (let k = 0; k < 300; k++) {
     const js = randomTeamJANs(5);
     assert.equal(new Set(js).size, 5);
     assert.ok(js.map(makeTrain).filter(t => t.shin).length <= 1);
+    assert.ok(js.map(makeTrain).filter(t => t.car).length <= 1);
     assert.equal(teamProblem(js), null);
   }
+  for (let k = 0; k < 100; k++) assert.ok(randomTeamJANs(5, {carAlready: true}).every(j => !makeTrain(j).car));
 });
 
 test('バックアップの 文章から ばんごうを ぬきだす', () => {
@@ -67,8 +79,8 @@ const find = (pred) => { for (;;) { const j = randomJAN(); if (pred(makeTrain(j)
 test('リプレイ：ダメージは 前の そくどで 計算し、同時に はんえい', () => {
   const a = find(t => t.hand === 0 && t.speed === 110); // グー 110
   const b = find(t => t.hand === 0 && t.speed === 40);  // グー 40（さくらトラム）
-  const filler = randomTeamJANs(4, {avoid: [a, b], shinAlready: true});
-  const A = [a, ...filler], B = [b, ...randomTeamJANs(4, {avoid: [a, b], shinAlready: true})];
+  const filler = randomTeamJANs(4, {avoid: [a, b], shinAlready: true, carAlready: true});
+  const A = [a, ...filler], B = [b, ...randomTeamJANs(4, {avoid: [a, b], shinAlready: true, carAlready: true})];
   const s = replay(A, B, [[0, 0]]);
   assert.equal(s.teams[0][0].hp, 70);  // 110 - 40
   assert.equal(s.teams[1][0].hp, 0);   // 40 - 110 → 0
@@ -85,7 +97,7 @@ test('リプレイ：さいごまで たたかうと かちまけが きまる�
     let s = replay(A, B, rounds);
     let n = 0;
     while (!s.over) {
-      rounds.push([cpuPick(s.teams[0]), cpuPick(s.teams[1])]);
+      rounds.push([cpuPick(s.teams[0], Math.random, s.block[0]), cpuPick(s.teams[1], Math.random, s.block[1])]);
       s = replay(A, B, rounds);
       assert.equal(s.bad, false);
       assert.ok(++n < 2000);
@@ -93,7 +105,7 @@ test('リプレイ：さいごまで たたかうと かちまけが きまる�
     assert.ok([0, 1, 2].includes(s.winner));
   }
   // 同時に ぜんぶ たおれたら ひきわけ：そくど 110・グー どうしの あいこを 5回
-  const pick5 = (pred) => { const s = new Set(); while (s.size < 5) s.add(find(pred)); return [...s]; };
+  const pick5 = (pred) => { const s = new Set(); while (s.size < 5) s.add(find(t => !t.car && pred(t))); return [...s]; };
   const X = pick5(t => t.hand === 0 && t.speed === 110);
   const Y = pick5(t => t.hand === 0 && t.speed === 110 && !X.includes(t.jan));
   const rs = [];
@@ -114,12 +126,89 @@ test('リプレイ：さいごまで たたかうと かちまけが きまる�
 
 test('チェック：チームの ルール', () => {
   const shin1 = find(t => t.shin), shin2 = find(t => t.shin && t.name !== makeTrain(shin1).name);
-  const rest = randomTeamJANs(4, {avoid: [shin1, shin2], shinAlready: true});
+  const rest = randomTeamJANs(4, {avoid: [shin1, shin2], shinAlready: true, carAlready: true});
   assert.equal(teamProblem([shin1, ...rest]), null);
   assert.match(teamProblem([shin1, shin2, ...rest.slice(0, 3)]), /しんかんせん/);
   assert.match(teamProblem([shin1, ...rest.slice(0, 3)]), /5だい/);
   assert.match(teamProblem([rest[0], rest[0], ...rest.slice(1)]), /おなじ/);
   assert.match(teamProblem([...rest, '4901234567895']), /ばんごう/);
+  // くるまは 1だいまで（しんかんせんとは べつに 1だい）
+  const pc = find(t => t.ab === 'police'), amb = find(t => t.ab === 'heal');
+  assert.equal(teamProblem([shin1, pc, ...rest.slice(0, 3)]), null);
+  assert.match(teamProblem([pc, amb, ...rest.slice(0, 3)]), /くるま/);
+});
+
+// ── くるまの とくしゅこうか ──
+// pred に あう でんしゃを n だい（くるまで ない もの・同じ コードなし）
+const some = (n, pred, avoid = []) => { const s = new Set(); while (s.size < n) { const j = find(t => !t.car && !t.shin && pred(t)); if (!avoid.includes(j)) s.add(j); } return [...s]; };
+
+test('シエンタ・フィット：さいしょの こうげきを 1かいだけ ふせぐ', () => {
+  const g = find(t => t.ab === 'guard' && t.hand === 0);          // グー 100
+  const ch = some(5, t => t.hand === 1 && t.speed === 110);        // チョキ 110（まける）
+  const pa = some(5, t => t.hand === 2 && t.speed === 40);         // パー 40（かつ）
+  const A = [g, ...some(4, t => t.speed >= 100, [g])];
+  // かち：もともと ノーダメージ。ガードは のこる
+  let s = replay(A, ch, [[0, 0]]);
+  assert.equal(s.teams[0][0].hp, 100); assert.equal(s.teams[0][0].guard, true); assert.deepEqual(s.log[0].guard, [false, false]);
+  // まけ：1かいめは ふせぐ、2かいめは あたる
+  s = replay(A, pa, [[0, 0], [0, 1]]);
+  assert.deepEqual(s.log[0].dm, [0, 0]); assert.deepEqual(s.log[0].guard, [true, false]);
+  assert.equal(s.teams[0][0].hp, 100 - 80);
+  assert.equal(s.teams[0][0].guard, false);
+});
+
+test('パトカー：こうげきして きた でんしゃは つぎ だせない', () => {
+  const pc = find(t => t.ab === 'police' && t.hand === 0);         // グー 100
+  const A = [pc, ...some(4, t => t.speed >= 100, [pc])];
+  const B = some(5, t => t.hand === 2 && t.speed === 40);          // パー 40：パトカーに かつ
+  let s = replay(A, B, [[0, 0]]);
+  assert.equal(s.teams[0][0].hp, 20);                               // 100 - 80、まだ うごける
+  assert.deepEqual(s.block, [null, 0]);
+  assert.deepEqual(s.log[0].block, [null, 0]);
+  assert.equal(canPick(s.teams[1], 0, s.block[1]), false);
+  assert.equal(cpuPick(s.teams[1], () => 0, s.block[1]), 1);
+  // だせない でんしゃを えらんだ データは bad、ほかの でんしゃなら OK で、その つぎは もどる
+  assert.equal(replay(A, B, [[0, 0], [1, 0]]).bad, true);
+  const s2 = replay(A, B, [[0, 0], [1, 1]]);
+  assert.equal(s2.bad, false);
+  assert.notEqual(s2.block[1], 0);
+  // パトカーが まけて とまったら こうかは ない
+  const big = some(5, t => t.hand === 2 && t.speed >= 110);
+  assert.deepEqual(replay(A, big, [[0, 0]]).block, [null, null]);
+  // あいてが のこり 1だいなら つかまえない（すすまなく ならないように）
+  const D = [some(1, t => t.hand === 2 && t.speed === 40)[0], ...some(4, t => t.hand === 0 && t.speed === 40)];
+  // D の 1〜4（グー40）を A の 1〜4 で とめて、さいごの パー40 だけ のこす
+  const A2 = [pc, ...some(4, t => t.hand === 2 && t.speed >= 100, [pc])];
+  const r = [[1, 1], [2, 2], [3, 3], [4, 4]];
+  let st = replay(A2, D, r);
+  assert.equal(st.teams[1].filter(t => t.hp > 0).length, 1);
+  st = replay(A2, D, [...r, [0, 0]]);
+  assert.deepEqual(st.block, [null, null]);
+});
+
+test('きゅうきゅうしゃ：いちばん へった なかまを 100 なおす（じぶんと とまった でんしゃは なおさない）', () => {
+  const amb = find(t => t.ab === 'heal');
+  const x = some(1, t => t.hand === 0 && t.speed === 130)[0];       // グー 130
+  const y = some(1, t => t.hand === 0 && t.speed === 120, [x])[0];  // グー 120
+  const A = [amb, x, y, ...some(2, t => t.speed >= 100, [x, y])];
+  const B = some(5, t => t.hand === 0 && t.speed === 110);          // グー 110：あいこ
+  // x が 110 へる → 20。その あと 100 なおって 120
+  let s = replay(A, B, [[1, 0]]);
+  assert.deepEqual(s.log[0].heal[0], {i: 1, n: 100});
+  assert.equal(s.teams[0][1].hp, 120);
+  // もう 1かい：x 120-110=10 → 110。y は まだ へって いない
+  s = replay(A, B, [[1, 0], [2, 1]]);
+  // y: 120-110=10（へり 110）、x: 120（へり 10）→ y を なおす
+  assert.deepEqual(s.log[1].heal[0], {i: 2, n: 100});
+  assert.equal(s.teams[0][2].hp, 110);
+  // もとの そくどより ふえない
+  s = replay(A, B, [[1, 0], [1, 1]]);
+  assert.ok(s.teams[0].every(t => t.hp <= t.speed));
+  // じぶんは なおさない：きゅうきゅうしゃ だけ へった とき
+  const B2 = some(5, t => t.hand === makeTrain(amb).hand && t.speed === 40);
+  s = replay(A, B2, [[0, 0]]);
+  assert.equal(s.teams[0][0].hp, 60);
+  assert.equal(s.log[0].heal[0], null);
 });
 
 test('コミット：同じ 入力なら 同じ ハッシュ、ちがえば ちがう', async () => {

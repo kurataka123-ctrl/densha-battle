@@ -1,7 +1,7 @@
 // 画面の うごき（あつめる・へや・でんしゃ えらび・たいせん）
-import {makeTrain, HANDS, MAX_COLLECTION, TEAM_SIZE, randomTeamJANs, findJANs} from './trains.js';
+import {makeTrain, HANDS, MAX_COLLECTION, TEAM_SIZE, randomTeamJANs, findJANs, ABILITY} from './trains.js';
 import {trainSVG} from './art.js';
-import {replay, teamProblem, alive, REVEAL_MS} from './battle.js';
+import {replay, teamProblem, alive, canPick} from './battle.js';
 import * as store from './store.js';
 import {SE, unlock, isMuted, setMuted, bgm, isBgmOn, setBgm, duck, onBgmAvail, checkBgmFiles, bgmState} from './sound.js';
 import * as scanner from './scanner.js';
@@ -65,11 +65,12 @@ const nameFor = role => savedName() || (role === 'host' ? 'プレイヤー1' : r
 
 // ───────── でんしゃ カード ─────────
 function tagsHTML(t, extra = '') {
-  const tags = (t.shin ? '<span class="tag">しんかんせん</span>' : '') + (t.car ? '<span class="tag car">ひみつキャラ！</span>' : '') + extra;
+  const tags = (t.shin ? '<span class="tag">しんかんせん</span>' : '') +
+    (t.car ? `<span class="tag car">${t.ab === 'guard' ? 'ひみつキャラ！' : 'くるま'}</span>` : '') + extra;
   return tags ? `<span class="tags">${tags}</span>` : '';
 }
 function cardBody(t, extraTag = '') {
-  return `<span class="band" style="--c:${t.c1}"></span>${tagsHTML(t, extraTag)}${trainSVG(t)}<span class="nm">${esc(t.name)}</span><span class="kind">${esc(t.kind)}</span><span class="stat"><span class="spd">${t.speed}<small> km/h</small></span><span class="hand">${handTxt(t.hand)}</span></span>`;
+  return `<span class="band" style="--c:${t.c1}"></span>${tagsHTML(t, extraTag)}${trainSVG(t)}<span class="nm">${esc(t.name)}</span><span class="kind">${esc(t.kind)}</span>${t.ab ? `<span class="abl">${ABILITY[t.ab].tag}</span>` : ''}<span class="stat"><span class="spd">${t.speed}<small> km/h</small></span><span class="hand">${handTxt(t.hand)}</span></span>`;
 }
 
 // ───────── 画面の きりかえ ─────────
@@ -112,11 +113,14 @@ function addJAN(jan) {
 
 function showGet(t, gone, notSaved) {
   const shinCount = store.all().filter(x => makeTrain(x.jan).shin).length;
+  const carCount = store.all().filter(x => makeTrain(x.jan).car).length;
   $('getBox').innerHTML = `<p class="get">ゲット！</p>` +
-    (t.car ? '<p class="rare">ひみつキャラ はっけん！</p>' : t.shin ? '<p class="rare">しんかんせんだ！</p>' : '') +
+    (t.car ? `<p class="rare">${t.ab === 'guard' ? 'ひみつキャラ はっけん！' : `${esc(t.name)}だ！`}</p>` : t.shin ? '<p class="rare">しんかんせんだ！</p>' : '') +
     `<div class="stage">${trainSVG(t)}</div><p class="nm">${esc(t.name)}</p><p class="kind">${esc(t.kind)}</p>` +
     `<div class="stat"><span class="spd">${t.speed}<small> km/h</small></span><span class="hand">${handTxt(t.hand)}</span></div>` +
+    (t.ab ? `<p class="abil">${ABILITY[t.ab].tag.split(' ')[0]} ${ABILITY[t.ab].long}</p>` : '') +
     (t.shin && shinCount > 1 ? '<p class="gone">※ たたかいに だせる しんかんせんは 1だいだけ だよ</p>' : '') +
+    (t.car && carCount > 1 ? '<p class="gone">※ たたかいに だせる くるまは 1だいだけ だよ</p>' : '') +
     (gone ? `<p class="gone">${esc(gone.name)} は おわかれ…</p>` : '') +
     (notSaved ? '<p class="gone">※ ほぞん できなかったよ（プライベートモード かも）</p>' : '') +
     '<button class="btn" type="button" data-act="getClose">やったね！</button>';
@@ -239,7 +243,11 @@ function fullHowto() {
     <li><span class="n">1</span><span class="e">🚃</span><span>でんしゃを <b>5だい</b> えらぶ</span></li>
     <li><span class="n">2</span><span class="e">👆</span><span>たたかわせる でんしゃを <b>1だい</b> タップ</span></li>
     <li><span class="n">3</span><span class="e">✊✌️✋</span><span><b>じゃんけん</b>で しょうぶ！</span></li>
-    <li><span class="n">4</span><span class="e">🏁</span><span>あいての でんしゃを ぜんぶ とめたら かち！</span></li></ol>`,
+    <li><span class="n">4</span><span class="e">🏁</span><span>あいての でんしゃを ぜんぶ とめたら かち！</span></li></ol>
+    <h3 class="howHead">🚗 くるまの ちから（1だいまで）</h3><ol class="howto2 cars">
+    <li><span class="e">🚓</span><span><b>パトカー</b>：のこって いると、こうげきして きた でんしゃは つぎ でられない</span></li>
+    <li><span class="e">🚑</span><span><b>きゅうきゅうしゃ</b>：のこって いると、いちばん へった なかまを 100 なおす</span></li>
+    <li><span class="e">🛡</span><span><b>シエンタ・フィット</b>：1かいだけ こうげきを ふせぐ</span></li></ol>`,
   [{label: 'わかった！', cls: 'go'}]);
   $('dlg').classList.add('howtoDlg', 'tall');
 }
@@ -352,13 +360,14 @@ function renderJoin() {
 // ───────── でんしゃ えらび ─────────
 function buildPool(s) {
   const col = store.all().map(x => x.jan).reverse(); // あたらしい じゅん
-  const nonShin = col.filter(j => !makeTrain(j).shin).length;
+  const plain = col.filter(j => !makeTrain(j).shin && !makeTrain(j).car).length;
   const hasShin = col.some(j => makeTrain(j).shin);
-  const need = Math.max(0, TEAM_SIZE - nonShin - (hasShin ? 1 : 0));
+  const hasCar = col.some(j => makeTrain(j).car);
+  const need = Math.max(0, TEAM_SIZE - plain - (hasShin ? 1 : 0) - (hasCar ? 1 : 0));
   // まえに つかった おためし でんしゃは そのまま のこす（「もういちど」で おなじ チームに できるように）
   const saved = store.lastTeam();
-  const keep = saved ? saved.fill.filter(j => !col.includes(j) && !makeTrain(j).shin).slice(0, need) : [];
-  const fill = keep.concat(randomTeamJANs(need - keep.length, {avoid: col.concat(keep), shinAlready: true}));
+  const keep = saved ? saved.fill.filter(j => !col.includes(j) && !makeTrain(j).shin && !makeTrain(j).car).slice(0, need) : [];
+  const fill = keep.concat(randomTeamJANs(need - keep.length, {avoid: col.concat(keep), shinAlready: true, carAlready: true}));
   app.pool = col.concat(fill);
   app.fill = new Set(fill);
   const last = saved && saved.team;
@@ -395,8 +404,8 @@ function renderTeam(s) {
   $('tCount').textContent = `${n}/${TEAM_SIZE}`;
   $('tCount').classList.toggle('full', n === TEAM_SIZE);
   $('tNote').textContent = app.fill.size
-    ? `でんしゃが たりないので、おためし でんしゃを ${app.fill.size}だい いれたよ。しんかんせんは 1だいまで。`
-    : `${TEAM_SIZE}だい えらんでね。しんかんせんは 1だいまで。`;
+    ? `でんしゃが たりないので、おためし でんしゃを ${app.fill.size}だい いれたよ。しんかんせんと くるまは 1だいずつまで。`
+    : `${TEAM_SIZE}だい えらんでね。しんかんせんと くるまは 1だいずつまで。`;
   // かわった ときだけ かきなおす（あいての ようすが かわっても、タップが きえないように）
   const listKey = app.pool.join(',') + '|' + app.sel.join(',');
   if (app.listKey !== listKey || !$('tList').firstChild) {
@@ -410,7 +419,13 @@ function renderTeam(s) {
 }
 
 // ───────── たいせん ─────────
-const B = {readyRound: 0, key: '', shown: 0, phase: 'idle', anim: 0, timer: 0, s: null, my: null, op: null, midKey: '', wake: null};
+const B = {readyRound: 0, key: '', shown: 0, phase: 'idle', anim: 0, timer: 0, tids: [], s: null, my: null, op: null, midKey: '', wake: null};
+
+// しょうぶの えんしゅつの じかん（ミリ秒）。じゃーん → けーん → ぽん → けっか → とっしん → こうか
+const ARENA = {ken: 700, pon: 1400, res: 2100, dash: 2400, hit: 2750, fx: 3700, fxStep: 1300, hold: 1100};
+// えんしゅつ用の タイマー（とちゅうで やめた ときに まとめて とめる）
+function later(fn, ms) { B.tids.push(setTimeout(fn, ms)); }
+function clearLater() { B.tids.forEach(clearTimeout); B.tids = []; clearTimeout(B.timer); }
 
 function showBattle() {
   if (!$('vBattle').classList.contains('hide')) return;
@@ -421,9 +436,10 @@ function showBattle() {
   requestWake();
 }
 function hideBattle() {
-  clearTimeout(B.timer);
+  clearLater();
   B.key = ''; B.phase = 'idle';
   $('vBattle').classList.add('hide');
+  $('bArena').classList.add('hide');
   $('app').removeAttribute('aria-hidden');
   document.body.style.overflow = '';
   bgm('menu');
@@ -443,8 +459,9 @@ function battleUpdate(s) {
 }
 
 function battleMount(s, key) {
-  clearTimeout(B.timer);
+  clearLater();
   closeDialog();
+  $('bArena').classList.add('hide');
   B.key = key; B.my = s.teams.me.slice(); B.op = s.teams.opp.slice();
   B.shown = s.rounds.length; B.anim = 0; B.midKey = '';
   document.documentElement.style.setProperty('--me', s.color === 'blue' ? 'var(--p2)' : 'var(--p1)');
@@ -455,9 +472,9 @@ function battleMount(s, key) {
   $('bTop').innerHTML = `<span class="wtag">じぶん</span><span class="nm">${esc(s.names.me)}</span><span class="left" id="bLeft"></span><button type="button" class="bgmBtn" data-act="bgmToggle" aria-label="BGM">🎵</button><button type="button" data-act="quitAsk">やめる</button>`;
   syncSound();
   $('bOpp').innerHTML = st.teams[1].map((t, i) =>
-    `<div class="oc" id="oc${i}"><span class="h">${hand(t.hand)}</span>${trainSVG(t, true)}<span class="nm">${esc(t.name)}</span><span class="hp"><i></i></span><span class="v"></span></div>`).join('');
+    `<div class="oc" id="oc${i}"><span class="h">${hand(t.hand)}</span><span class="st"></span>${trainSVG(t, true)}<span class="nm">${esc(t.name)}</span><span class="hp"><i></i></span><span class="v"></span></div>`).join('');
   $('bMine').innerHTML = st.teams[0].map((t, i) =>
-    `<button type="button" class="card" id="mc${i}" data-act="pickTrain" data-i="${i}" aria-label="${esc(t.name)} ${HANDS[t.hand].n}"><span class="pic">${trainSVG(t)}</span><span class="row1"><span class="nm">${esc(t.name)}</span><span class="h">${hand(t.hand)}</span></span><span class="hb"><span class="hp"><i></i></span><span class="n"></span></span></button>`).join('') +
+    `<button type="button" class="card" id="mc${i}" data-act="pickTrain" data-i="${i}" aria-label="${esc(t.name)} ${HANDS[t.hand].n}"><span class="st"></span><span class="pic">${trainSVG(t)}</span><span class="row1"><span class="nm">${esc(t.name)}</span><span class="h">${hand(t.hand)}</span></span><span class="hb"><span class="hp"><i></i></span><span class="n"></span></span></button>`).join('') +
     '<div class="info" id="bInfo"></div>';
   if (s.rounds.length === 0) {
     B.phase = 'intro';
@@ -482,6 +499,8 @@ function setBar(i, t) {
   i.style.width = (r * 100) + '%';
   i.className = r > .5 ? '' : r > .25 ? 'mid' : 'low';
 }
+// カードの すみの しるし：パトカーに つかまって おやすみ・ガードが のこって いる
+const stMark = (t, blocked) => blocked ? '<b class="jail">🚓 おやすみ</b>' : t.hp > 0 && t.guard ? '<b class="shield">🛡</b>' : '';
 
 function battleRender() {
   const s = B.s;
@@ -497,6 +516,8 @@ function battleRender() {
     const el = $('oc' + i);
     el.classList.toggle('dead', t.hp <= 0);
     el.classList.toggle('sel', oppReveal === i);
+    el.classList.toggle('jailed', st.block[1] === i);
+    el.querySelector('.st').innerHTML = stMark(t, st.block[1] === i);
     setBar(el.querySelector('.hp i'), t);
     el.querySelector('.v').textContent = t.hp;
   });
@@ -510,7 +531,11 @@ function battleRender() {
     el.classList.toggle('dead', t.hp <= 0);
     el.classList.toggle('sel', myPick === i || revealIdx === i);
     el.classList.toggle('wait', locked);
-    el.disabled = !(choosing && !locked && t.hp > 0);
+    el.classList.toggle('jailed', st.block[0] === i);
+    el.disabled = !(choosing && !locked && canPick(me, i, st.block[0]));
+    const mark = stMark(t, st.block[0] === i);
+    const stEl = el.querySelector('.st');
+    if (stEl.innerHTML !== mark) stEl.innerHTML = mark;
     setBar(el.querySelector('.hp i'), t);
     el.querySelector('.n').textContent = `${t.hp}/${t.speed}`;
   });
@@ -530,16 +555,19 @@ function battleRender() {
   info.classList.toggle('ready', ready);
   // まんなか
   if (B.phase === 'choose') {
-    const key = `c:${myPick}:${cur ? cur.oppCommitted : ''}`;
+    const jail = st.block[0] !== null ? `<span class="sub jailMsg">🚓 ${esc(me[st.block[0]].name)} は つかまって おやすみ</span>` : '';
+    const key = `c:${myPick}:${cur ? cur.oppCommitted : ''}:${st.block[0]}`;
     if (B.midKey !== key) {
       B.midKey = key;
       $('bMid').innerHTML = myPick === null
-        ? '<div>じぶんの でんしゃを<br>1だい タップしてね<span class="sub">▲ あいての てを みて えらぼう</span></div>'
+        ? `<div>じぶんの でんしゃを<br>1だい タップしてね<span class="sub">▲ あいての てを みて えらぼう</span>${jail}</div>`
         : `<div>✔ ${esc(me[myPick].name)} で いくよ<span class="sub">${cur.oppCommitted ? 'しょうぶ！' : 'あいてを まってるよ…（まだ かえられるよ）'}</span></div>`;
     }
   }
 }
 
+// ───── しょうぶの えんしゅつ（がめん いっぱいに だす） ─────
+// じゃーん けーん ぽん！ → かった ほうが あいてに とっしん（あいこは りょうほう）→ くるまの こうか
 function startReveal() {
   const s = B.s;
   const n = B.shown + 1;
@@ -547,30 +575,109 @@ function startReveal() {
   const before = replay(B.my, B.op, s.rounds.slice(0, n - 1));
   const st = replay(B.my, B.op, s.rounds.slice(0, n));
   const L = st.log[n - 1];
-  const a = st.teams[0][L.i[0]], b = st.teams[1][L.i[1]];
+  const pre = [before.teams[0][L.i[0]], before.teams[1][L.i[1]]];  // しょうぶの まえ
+  const post = [st.teams[0][L.i[0]], st.teams[1][L.i[1]]];         // しょうぶの あと（なおした あと）
+  const hpAfterHit = [pre[0].hp - L.dm[0], pre[1].hp - L.dm[1]].map(v => Math.max(0, v));
   const res = L.r === 1 ? ['win', 'かち！'] : L.r === 2 ? ['lose', 'まけ…'] : ['tie', 'あいこ！'];
-  const side = (t, dm, cls, flip) => `<div class="side ${cls}"><div class="hd"><span class="h">${hand(t.hand)}</span><span class="dm pop${dm ? '' : ' zero'}">${dm ? '-' + dm : 'ノーダメージ'}</span></div><div class="tw">${trainSVG(t, flip)}</div></div>`;
-  $('bMid').innerHTML = `<div style="width:100%"><div class="res ${res[0]}">${res[1]}</div><div class="duel">${side(a, L.dm[0], 'go1', false)}<div class="vs">VS</div>${side(b, L.dm[1], 'op go2', true)}</div></div>`;
-  B.midKey = 'r' + n;
-  SE.clash();
-  setTimeout(() => { if (B.anim === n) (L.r === 1 ? SE.hitWin : SE.hit)(); }, 380);
-  // うごけなく なった でんしゃを ゆらす
-  setTimeout(() => {
-    let ko = false;
-    [[0, 'mc'], [1, 'oc']].forEach(([side, pre]) => st.teams[side].forEach((t, i) => {
-      if (t.hp <= 0 && before.teams[side][i].hp > 0) { ko = true; const el = $(pre + i); el && el.classList.add('ko'); setTimeout(() => el && el.classList.remove('ko'), 700); }
-    }));
-    if (ko && B.anim === n) SE.ko();
-  }, 500);
+  const side = (t, k) => `<div class="aSide ${k ? 'op' : 'me'}" id="aS${k}">
+      <div class="aWho">${k ? 'あいて' : 'じぶん'}</div>
+      <div class="aHand shake" id="aH${k}">✊</div>
+      <div class="aTrain"><div class="aRun" id="aR${k}">${trainSVG(t, !!k)}</div><div class="aDm" id="aD${k}"></div></div>
+      <div class="aNm">${esc(t.name)}</div>
+      <div class="aHp"><span class="hp"><i id="aB${k}"></i></span><b id="aV${k}">${t.hp}</b></div>
+    </div>`;
+  const ar = $('bArena');
+  ar.innerHTML = `<div class="aBox">
+      <div class="aCall" id="aCall">じゃーん</div>
+      <div class="aRow">${side(pre[0], 0)}<div class="aVs">VS</div>${side(pre[1], 1)}</div>
+      <div class="aFx" id="aFx"></div>
+    </div>`;
+  ar.className = 'arena';
+  setBar($('aB0'), pre[0]); setBar($('aB1'), pre[1]);
   battleRender();
+  SE.jan();
+  const ok = () => B.anim === n && B.phase === 'reveal';
+  const call = (html, cls = '') => { const c = $('aCall'); c.className = 'aCall ' + cls; c.innerHTML = html; };
+  later(() => { if (!ok()) return; call('けーん…'); SE.ken(); }, ARENA.ken);
+  later(() => {
+    if (!ok()) return;
+    call('ぽん！', 'pon');
+    [0, 1].forEach(k => { const h = $('aH' + k); h.classList.remove('shake'); h.classList.add('popH'); h.textContent = hand(pre[k].hand); });
+    SE.pon();
+  }, ARENA.pon);
+  later(() => { if (!ok()) return; call(res[1], 'res ' + res[0]); }, ARENA.res);
+  // とっしん：かった ほうだけ（あいこは りょうほう）
+  const attackers = L.r === 0 ? [0, 1] : [L.r === 1 ? 0 : 1];
+  later(() => {
+    if (!ok()) return;
+    attackers.forEach(k => $('aR' + k).classList.add(L.r === 0 ? (k ? 'bumpL' : 'bumpR') : (k ? 'dashL' : 'dashR')));
+    SE.dash();
+  }, ARENA.dash);
+  later(() => {
+    if (!ok()) return;
+    let ko = false;
+    [0, 1].forEach(k => {
+      const hitBy = attackers.includes(1 - k);
+      if (!hitBy) return;
+      const d = $('aD' + k);
+      if (L.guard[k]) { d.innerHTML = '<span class="guard">🛡 ガード！</span>'; $('aS' + k).classList.add('guarded'); return; }
+      d.innerHTML = `<span class="minus">-${L.dm[k]}</span>`;
+      $('aS' + k).classList.add('hit');
+      const t = {...pre[k], hp: hpAfterHit[k]};
+      setBar($('aB' + k), t); $('aV' + k).textContent = t.hp;
+      if (t.hp <= 0) { ko = true; $('aS' + k).classList.add('down'); }
+    });
+    if (L.guard[0] || L.guard[1]) SE.guard();
+    (L.r === 1 ? SE.hitWin : SE.hit)();
+    if (ko) later(() => ok() && SE.ko(), 350);
+  }, ARENA.hit);
+  // くるまの こうか と、とまった でんしゃ
+  const fx = [];
+  const who = k => k ? 'あいての' : 'じぶんの';
+  [0, 1].forEach(k => {
+    if (L.guard[k]) fx.push({k, se: null, html: `🛡 ${who(k)} ${esc(pre[k].name)} が こうげきを ふせいだ！`});
+  });
+  [0, 1].forEach(k => {
+    if (hpAfterHit[k] <= 0 && pre[k].hp > 0) fx.push({k, se: null, html: `${who(k)} ${esc(pre[k].name)} は とまった…`});
+  });
+  [0, 1].forEach(k => {
+    const h = L.heal[k];
+    if (!h) return;
+    const healer = st.teams[k].find(t => t.ab === 'heal');
+    fx.push({k, se: 'heal', html: `🚑 ${who(k)} ${esc(healer.name)} が ${esc(st.teams[k][h.i].name)} を ${h.n} なおした！`, after: () => {
+      if (h.i === L.i[k]) { setBar($('aB' + k), post[k]); $('aV' + k).textContent = post[k].hp; }
+    }});
+  });
+  [0, 1].forEach(k => {
+    const b = L.block[k];
+    if (b === null) return;
+    fx.push({k, se: 'siren', html: k === 1
+      ? `🚓 パトカーが あいての ${esc(st.teams[1][b].name)} を つかまえた！ つぎは でられないよ`
+      : `🚓 あいての パトカーに ${esc(st.teams[0][b].name)} が つかまった… つぎは おやすみ`});
+  });
+  let fxTime = 0;
+  fx.forEach(f => {
+    later(() => {
+      if (!ok()) return;
+      const p = document.createElement('p');
+      p.className = 'fx ' + (f.k ? 'op' : 'me');
+      p.innerHTML = f.html;
+      $('aFx').appendChild(p);
+      if (f.se) SE[f.se]();
+      if (f.after) f.after();
+    }, ARENA.fx - 500 + fxTime);
+    fxTime += f.se ? ARENA.fxStep : 500;
+  });
   B.timer = setTimeout(() => {
+    if (!ok()) return;
+    $('bArena').classList.add('hide');
     B.shown = n;
     if (st.over) { B.phase = 'over'; battleRender(); renderOver(true); return; }
     B.phase = 'choose';
     if (app.room) app.room.ready(n + 1);
     battleRender();
     if (B.s.rounds.length > B.shown) startReveal();
-  }, REVEAL_MS);
+  }, ARENA.fx + fxTime + ARENA.hold);
 }
 
 function renderOver(first = false) {
@@ -692,6 +799,7 @@ const ACT = {
     if (i >= 0) app.sel.splice(i, 1);
     else if (app.sel.length >= TEAM_SIZE) { setMsg('tMsg', `${TEAM_SIZE}だいまで だよ。ほかの でんしゃを はずしてね`); SE.bad(); el.classList.add('shake'); return; }
     else if (makeTrain(j).shin && app.sel.some(x => makeTrain(x).shin)) { setMsg('tMsg', 'しんかんせんは 1だいまで だよ'); SE.bad(); el.classList.add('shake'); return; }
+    else if (makeTrain(j).car && app.sel.some(x => makeTrain(x).car)) { setMsg('tMsg', 'くるまは 1だいまで だよ'); SE.bad(); el.classList.add('shake'); return; }
     else app.sel.push(j);
     setMsg('tMsg', '');
     SE.tap();
@@ -703,6 +811,7 @@ const ACT = {
     for (const j of pool) {
       if (sel.length >= TEAM_SIZE) break;
       if (makeTrain(j).shin && sel.some(x => makeTrain(x).shin)) continue;
+      if (makeTrain(j).car && sel.some(x => makeTrain(x).car)) continue;
       sel.push(j);
     }
     app.sel = sel; setMsg('tMsg', ''); SE.tap();

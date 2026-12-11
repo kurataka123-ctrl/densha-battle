@@ -15,4 +15,4 @@ export const firebaseConfig = {
 export const FIREBASE_SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
 
 // このゲームの バージョン（画面の いちばん下に 出る）
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.1.0';

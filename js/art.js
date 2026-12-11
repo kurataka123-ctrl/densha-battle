@@ -31,6 +31,19 @@ export function trainSVG(t, flip = false) {
     case 'hatch':
       b = `<path d="M24 70 V50 Q26 40 50 36 L84 20 H150 Q170 22 196 40 L218 48 V70Z" fill="${c}" stroke="#14213a" stroke-width="3"/><path d="M90 26 H126 V44 H66Z M134 26 H150 Q164 28 182 44 H134Z" fill="#cfe9ff" stroke="#14213a" stroke-width="2"/><rect x="206" y="52" width="12" height="6" fill="#ffd23f"/><path d="M30 58 H204" stroke="#fff" stroke-opacity=".45" stroke-width="4"/>` + wh([66, 176], 13, '#222');
       break;
+    case 'police': // パトカー：下が くろ、上が しろ、やねに あかい ランプ
+      b = `<rect x="96" y="10" width="44" height="9" rx="3" fill="#e8413c" stroke="#14213a" stroke-width="2"/><rect x="114" y="10" width="8" height="9" fill="#ffd23f"/>` +
+        `<path d="M14 70 V50 Q16 42 40 40 L78 22 H156 Q172 24 194 40 L222 46 Q228 50 228 58 V70Z" fill="#f4f6fa" stroke="#14213a" stroke-width="3"/>` +
+        `<path d="M14 56 H228 V70 H14Z" fill="${c}"/><path d="M14 70 V50 Q16 42 40 40 L78 22 H156 Q172 24 194 40 L222 46 Q228 50 228 58 V70Z" fill="none" stroke="#14213a" stroke-width="3"/>` +
+        `<path d="M84 28 H114 V40 H62Z M122 28 H154 Q166 30 182 40 H122Z" fill="#cfe9ff" stroke="#14213a" stroke-width="2"/><rect x="216" y="48" width="10" height="5" fill="#ffd23f"/>` + wh([60, 186], 13, '#222');
+      break;
+    case 'ambulance': // きゅうきゅうしゃ：しろい たかい くるま、あかい おび と ランプ
+      b = `<rect x="40" y="6" width="20" height="9" rx="3" fill="#e8413c" stroke="#14213a" stroke-width="2"/><rect x="150" y="6" width="20" height="9" rx="3" fill="#e8413c" stroke="#14213a" stroke-width="2"/>` +
+        `<path d="M14 70 V18 Q14 14 20 14 H176 Q186 14 194 26 L212 46 Q226 50 226 58 V70Z" fill="${c}" stroke="#14213a" stroke-width="3"/>` +
+        `<rect x="15" y="50" width="210" height="9" fill="${s}"/><path d="M180 22 Q186 22 190 28 L204 44 H180Z" fill="#cfe9ff" stroke="#14213a" stroke-width="2"/>` +
+        `<rect x="30" y="24" width="30" height="16" rx="3" fill="#cfe9ff" stroke="#14213a" stroke-width="2"/><rect x="70" y="24" width="30" height="16" rx="3" fill="#cfe9ff" stroke="#14213a" stroke-width="2"/>` +
+        `<rect x="216" y="50" width="10" height="5" fill="#ffd23f"/>` + wh([56, 186], 13, '#222');
+      break;
     default: // box（つうきん でんしゃ）
       b = panto(70) + panto(170) + `<rect x="16" y="20" width="208" height="52" rx="8" fill="${c}" stroke="#14213a" stroke-width="3"/><rect x="16" y="54" width="208" height="8" fill="${s}"/>${win(28, 7, 30, 16, 12)}<rect x="196" y="28" width="20" height="26" rx="3" fill="#cfe9ff" stroke="#14213a" stroke-width="2"/>` + wh([44, 74, 166, 196]);
   }
