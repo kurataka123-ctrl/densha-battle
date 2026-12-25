@@ -1,9 +1,13 @@
-// かんたんモード「くるまの おしくらべ」の 画面（年長さん向け。スマホ 1だいで あそぶ）
+// かんたんモード（じゃんけん ロード・くるまの おしくらべ）の 画面（年長さん向け。スマホ 1だいで あそぶ）
 // ──────────────────────────────────────────────
 // 字が よめなくても あそべる ように、え・マーク・こえ（よみあげ）で つたえる。
 // ほぞんは じぶん専用の 場所だけを つかい、「あつめる」の でんしゃには さわらない。
-import {EASY_SIZE, EASY_LEVELS, easyTrain, easyRivals, randomEasyJAN, validEasyJANs, newMatch, tap, step, isTired} from './easy-rules.js';
-import {trainSVG} from './art.js';
+import {HANDS} from './trains.js';
+import {
+  EASY_SIZE, EASY_LEVELS, HEARTS, easyTrain, easyRivals, randomEasyJAN, validEasyJANs,
+  newMatch, tap, step, isTired, newRoad, nextFoe, answer, drive, winningHand,
+} from './easy-rules.js';
+import {trainSVG, frontSVG} from './art.js';
 import {SE, isMuted, setMuted, bgm, duck} from './sound.js';
 import {decodeFile} from './scanner.js';
 
@@ -16,7 +20,8 @@ const TIME = {ready: 500, go: 1500, after: 2600};
 const SHIELD = 900;
 
 // duo：ふたりで あそぶ。picks：えらんだ くるまの 番号。wins：とった 星の かず
-const E = {jans: load(), duo: false, picks: [], rivals: [], wins: 0, phase: 'collect', match: null, filling: false, tids: [], raf: 0};
+// speed・road：じゃんけん ロードの はやさ と いまの ようす
+const E = {jans: load(), speed: 'slow', road: null, duo: false, picks: [], rivals: [], wins: 0, phase: 'collect', match: null, filling: false, tids: [], raf: 0};
 export const easyState = E; // テスト用
 
 function load() {
@@ -53,7 +58,7 @@ const getSE = t => ({police: SE.siren, heal: SE.heal}[t.ab] || SE.rare);
 const facing = (t, side) => trainSVG(t, (side === 1) !== (t.sh === 'sl'));
 
 function show(id) {
-  for (const x of ['ezCollect', 'ezChoose', 'ezPush']) $(x).classList.toggle('hide', x !== id);
+  for (const x of ['ezCollect', 'ezSpeed', 'ezRoad', 'ezChoose', 'ezPush']) $(x).classList.toggle('hide', x !== id);
 }
 
 // ───────── くるまを 3だい あつめる ─────────
@@ -65,7 +70,8 @@ function renderCollect(newIndex = -1) {
     if (!t) return `<div class="ezSlot empty${i === cars.length ? ' next' : ''}"><span class="q">？</span></div>`;
     return `<div class="ezSlot${i === newIndex ? ' new' : ''}">${facing(t, 0)}<span class="ezNm">${t.name}</span></div>`;
   }).join('');
-  for (const [id, on] of [['ezScan', !full], ['ezTools', !full], ['ezSolo', full], ['ezMore', full]]) $(id).classList.toggle('hide', !on);
+  $('ezTitle').textContent = full ? 'なにで あそぶ？' : 'くるまを 3だい あつめよう';
+  for (const [id, on] of [['ezScan', !full], ['ezTools', !full], ['ezPlay', full], ['ezMore', full], ['ezReset', full]]) $(id).classList.toggle('hide', !on);
 }
 
 function message(text) { $('ezMsg').textContent = text; }
@@ -107,7 +113,7 @@ function fillRest() {
   const next = () => {
     if (E.jans.length >= EASY_SIZE) {
       E.filling = false;
-      say('3だい そろったよ。しょうぶ、を おしてね');
+      say('3だい そろったよ。なにで あそぶ？');
       return;
     }
     E.jans.push(randomEasyJAN(team().map(t => t.name)));
@@ -132,7 +138,114 @@ async function readPhoto(e) {
   message('よめなかったよ。もういちど とってね');
 }
 
-// ───────── くるまを えらぶ ─────────
+// ───────── じゃんけん ロード ─────────
+// じぶんの くるまは、左から グー・チョキ・パー
+function askSpeed() {
+  stopAll();
+  E.phase = 'speed';
+  show('ezSpeed');
+  say('ゆっくり？ ふつう？');
+}
+
+function startRoad(speed) {
+  stopAll();
+  E.speed = speed;
+  E.road = newRoad(speed);
+  E.phase = 'wait';
+  show('ezRoad');
+  $('ezHands').innerHTML = team().map((t, i) =>
+    `<button type="button" class="ezHandCard" data-i="${i}" aria-label="${HANDS[i].n}"><span class="ezHand">${HANDS[i].e}</span>${facing(t, 0)}</button>`).join('');
+  $('ezFoe').className = 'ezFoe hide';
+  bgm('battle');
+  drawRoad();
+  roadCall('よーい…');
+  SE.ken();
+  later(() => { roadCall('ドン！'); SE.start(); say('かてる くるまを おしてね'); }, 900);
+  later(sendFoe, 1800);
+}
+
+function roadCall(text, cls = '') { const c = $('ezRoadCall'); c.className = 'aCall ' + cls; c.textContent = text; }
+
+function drawRoad() {
+  const m = E.road;
+  $('ezHearts').textContent = '❤️'.repeat(m.hearts) + '🤍'.repeat(HEARTS - m.hearts);
+  $('ezCount').textContent = `💥 ${m.beaten}`;
+  $('ezLane').style.setProperty('--y', m.y);
+}
+
+function glow(hand) { [...$('ezHands').children].forEach((c, i) => c.classList.toggle('glow', i === hand)); }
+
+function sendFoe() {
+  const m = E.road, foe = nextFoe(m);
+  roadCall('');
+  $('ezFoe').innerHTML = `<span class="sign">${HANDS[foe.hand].e}</span>${frontSVG(foe)}`;
+  $('ezFoe').className = 'ezFoe';
+  glow(foe.hint ? winningHand(foe.hand) : -1);
+  E.phase = 'road';
+  let last = performance.now();
+  const frame = now => {
+    if (E.phase !== 'road') return;
+    const hit = drive(m, Math.min(.05, Math.max(0, now - last) / 1000));
+    last = now;
+    drawRoad();
+    if (hit) roadMiss(foe); else E.raf = requestAnimationFrame(frame);
+  };
+  E.raf = requestAnimationFrame(frame);
+}
+
+function onHand(e) {
+  const card = e.target.closest('.ezHandCard');
+  if (!card) return;
+  e.preventDefault();
+  if (E.phase !== 'road') return;
+  const m = E.road, foe = m.foe, i = +card.dataset.i;
+  const result = answer(m, i);
+  // えらんだ くるまが あいてに むかって とびだす
+  const from = card.getBoundingClientRect(), to = $('ezFoe').getBoundingClientRect();
+  const go = `translate(${to.x + to.width / 2 - from.x - from.width / 2}px, ${Math.min(0, to.bottom - from.y - from.height / 2)}px) scale(.8)`;
+  if (card.animate) card.animate([{transform: 'none', zIndex: 5}, {transform: go, zIndex: 5, offset: .35}, {transform: 'none', zIndex: 5}], {duration: 420, easing: 'ease-out'});
+  if (result === 'win') {
+    E.phase = 'wait';
+    glow(-1);
+    roadCall('⭕', 'res win');
+    $('ezFoe').classList.add('fly', i === 0 ? 'left' : 'right');
+    SE.hitWin(); SE.hit();
+    drawRoad();
+    later(sendFoe, 750);
+  } else if (result === 'tie') {
+    roadCall('あいこ！', 'res tie');
+    SE.pon();
+    glow(winningHand(foe.hand));
+  } else roadMiss(foe);
+}
+
+// かてる くるまを 光らせて おしえてから、つぎへ
+function roadMiss(foe) {
+  E.phase = 'wait';
+  $('ezFoe').classList.add('pass');
+  drawRoad();
+  roadCall('💔');
+  SE.bad();
+  glow(winningHand(foe.hand));
+  later(E.road.hearts > 0 ? sendFoe : finishRoad, 1500);
+}
+
+function finishRoad() {
+  const n = E.road.beaten;
+  E.phase = 'over';
+  glow(-1);
+  roadCall('');
+  shield();
+  duck(); SE.win(); if (n) ui.confetti();
+  later(() => say(n ? `${n}だい、やっつけたよ！ すごい！` : 'もういっかい あそぼう！'), 700);
+  ui.dialog(`<p class="result win">${n ? '🎉' : '💪'} <b>${n}</b>だい</p><p class="big2">${n ? 'やっつけた！ すごい！' : 'もういっかい あそぼう！'}</p>`, [
+    {label: '🔁 もういっかい', cls: 'go huge', act: () => startRoad(E.speed)},
+    {label: '🎮 ほかの あそび', act: showCollect},
+    {label: '🏠 おわる', cls: 'sub', act: leave},
+  ]);
+}
+
+// ───────── おしくらべ：くるまを えらぶ ─────────
 function newGame(duo) {
   E.duo = duo;
   E.wins = 0;
@@ -249,7 +362,7 @@ function finishPush() {
     shield();
     ui.dialog(E.duo ? `<p class="result">${w ? '🟦' : '🟥'} 🏆</p>` : `<p class="result win">🏆 ゆうしょう！</p><div class="ezStars big">${stars(E.wins)}</div>`, [
       {label: '🔁 もういっかい', cls: 'go huge', act: () => newGame(E.duo)},
-      {label: '📷 あたらしい くるま', act: resetTeam},
+      {label: '🎮 ほかの あそび', act: showCollect},
       {label: '🏠 おわる', cls: 'sub', act: leave},
     ]);
   }, TIME.after);
@@ -272,7 +385,7 @@ function enter() {
   showCollect();
   SE.start();
   // iPhone は、タップした ときに いちど こえを だして おかないと、あとから よみあげできない
-  say(E.jans.length === EASY_SIZE ? 'しょうぶ、を おしてね' : 'くるまを 3だい、あつめよう');
+  say(E.jans.length === EASY_SIZE ? 'なにで あそぶ？' : 'くるまを 3だい、あつめよう');
 }
 function leave() {
   stopAll();
@@ -290,6 +403,7 @@ export function initEasy(parts) {
   ui = parts;
   $('ezPhoto').addEventListener('change', readPhoto);
   $('ezPush').addEventListener('pointerdown', onTap);
+  $('ezHands').addEventListener('pointerdown', onHand);
   return {
     ezEnter: enter,
     ezHome: leave,
@@ -305,10 +419,12 @@ export function initEasy(parts) {
     },
     ezGetClose() {
       $('getLayer').classList.add('hide');
-      say(E.jans.length === EASY_SIZE ? '3だい そろったよ。しょうぶ、を おしてね' : `あと ${EASY_SIZE - E.jans.length}だい`);
+      say(E.jans.length === EASY_SIZE ? '3だい そろったよ。なにで あそぶ？' : `あと ${EASY_SIZE - E.jans.length}だい`);
     },
     ezFill: fillRest,
     ezReset() { if (!E.filling) { SE.tap(); resetTeam(); } },
+    ezRoad() { if (!E.filling) askSpeed(); },
+    ezSpeed(el) { startRoad(el.dataset.speed); },
     ezSolo() { if (!E.filling) newGame(false); },
     ezDuo() { if (!E.filling) newGame(true); },
     ezPick(el) { pick(+el.dataset.i); },

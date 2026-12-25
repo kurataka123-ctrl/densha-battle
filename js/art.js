@@ -61,3 +61,24 @@ export function trainSVG(t, flip = false) {
     : '<rect x="0" y="85" width="240" height="4" fill="#888"/>';
   return `<svg class="tsvg" viewBox="0 0 240 92" role="img" aria-label="${t.name}">${ground}<g${flip ? ' transform="translate(240 0) scale(-1 1)"' : ''}>${b}</g></svg>`;
 }
+
+// まえから 見た え（かんたんモードで むこうから くる とき）
+export function frontSVG(t) {
+  const L = '#14213a', c = t.sh === 'bullet' ? '#f4f6fa' : t.c1, s = t.c2 === t.c1 ? '#ffd23f' : t.c2;
+  const glass = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="#cfe9ff" stroke="${L}" stroke-width="3"/>`;
+  const lights = y => [24, 96].map(x => `<circle cx="${x}" cy="${y}" r="7" fill="#fff3a0" stroke="${L}" stroke-width="2.5"/>`).join('');
+  const wheels = [16, 86].map(x => `<rect x="${x}" y="86" width="18" height="20" rx="5" fill="#222"/>`).join('');
+  const lamp = (x, w) => `<rect x="${x}" y="2" width="${w}" height="11" rx="4" fill="#e8413c" stroke="${L}" stroke-width="2.5"/>`;
+  const box = (y, rx, col) => `<rect x="10" y="${y}" width="100" height="${96 - y}" rx="${rx}" fill="${col}" stroke="${L}" stroke-width="4"/>`;
+  const face = `<path d="M46 80 H74" stroke="${L}" stroke-width="5" stroke-linecap="round"/>`;
+  let b;
+  if (t.sh === 'camper') b = wheels + box(4, 10, c) + glass(36, 12, 48, 16) + glass(20, 42, 80, 20) + `<rect x="12" y="32" width="96" height="6" fill="${s}"/>` + lights(76) + face;
+  else if (t.sh === 'ambulance') b = lamp(20, 22) + lamp(78, 22) + wheels + box(12, 12, c) + glass(20, 24, 80, 28) + `<rect x="12" y="57" width="96" height="9" fill="${s}"/>` + lights(78) + face;
+  else if (t.sh === 'sl') b = `<rect x="50" y="2" width="20" height="16" fill="#222"/>` + wheels + `<circle cx="60" cy="54" r="38" fill="${c}" stroke="#000" stroke-width="4"/><circle cx="60" cy="54" r="24" fill="#444" stroke="${s}" stroke-width="4"/><circle cx="60" cy="24" r="7" fill="#fff3a0"/><rect x="12" y="84" width="96" height="10" rx="3" fill="${s}"/>`;
+  else if (t.sh === 'bullet') b = `<path d="M10 96 V60 Q14 10 60 10 Q106 10 110 60 V96Z" fill="${c}" stroke="${L}" stroke-width="4"/><path d="M12 72 H108 V94 H12Z" fill="${t.c1}"/><path d="M32 40 Q60 14 88 40 L82 52 H38Z" fill="${L}"/>` + lights(64) + face;
+  else if (t.car) b = (t.sh === 'police' ? lamp(38, 44) : '') + wheels + `<path d="M10 92 V60 Q10 50 20 48 L30 18 Q32 12 40 12 H80 Q88 12 90 18 L100 48 Q110 50 110 60 V92Z" fill="${t.sh === 'police' ? s : c}" stroke="${L}" stroke-width="4" stroke-linejoin="round"/>` +
+    (t.sh === 'police' ? `<rect x="12" y="66" width="96" height="24" fill="${c}"/>` : '') + `<path d="M37 21 H83 L91 46 H29Z" fill="#cfe9ff" stroke="${L}" stroke-width="3" stroke-linejoin="round"/>` + lights(62) +
+    `<path d="M46 78 H74" stroke="${t.sh === 'police' ? '#fff' : L}" stroke-width="5" stroke-linecap="round"/>`;
+  else b = box(10, 14, c) + glass(20, 20, 80, 30) + `<rect x="12" y="58" width="96" height="9" fill="${s}"/>` + lights(78) + face;
+  return `<svg class="tsvg" viewBox="0 0 120 108" role="img" aria-label="${t.name}">${b}</svg>`;
+}

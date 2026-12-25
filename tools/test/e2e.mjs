@@ -561,7 +561,7 @@ async function testEasy(browser) {
     assert.equal(await page.evaluate(() => window.__densha.easy.jans.length), 1);
     await fillCars(page);
     await page.screenshot({path: path.join(OUT, 'easy-ready.png')});
-    await page.click('[data-act=ezSolo]', {force: true});
+    await page.click('[data-act=ezSolo]');
     // たたかないと まけて、同じ あいてと もういちど
     await easyPush(page, [0], []);
     await page.waitForTimeout(500);
@@ -596,7 +596,7 @@ async function testEasy(browser) {
     // よみこみなおしても 3だい のこる。あつめなおせる。今までの モードも そのまま
     await page.reload();
     await page.click('[data-act=ezEnter]');
-    await page.waitForSelector('#ezSolo:not(.hide)');
+    await page.waitForSelector('#ezPlay:not(.hide)');
     await page.click('[data-act=ezReset]');
     await page.waitForSelector('#ezScan:not(.hide)');
     assert.equal(await page.$$eval('.ezSlot.empty', e => e.length), 3);
@@ -624,6 +624,60 @@ async function testEasy(browser) {
     await page.context().close();
     log('  ふたり OK');
   };
+  const roadPlay = async () => {
+    const page = await openEasy(browser);
+    await page.click('[data-act=ezEnter]');
+    await fillCars(page);
+    await page.click('[data-act=ezRoad]', {force: true});
+    await page.screenshot({path: path.join(OUT, 'easy-speed.png')});
+    await page.click('[data-speed=normal]');
+    const onRoad = () => page.waitForFunction(() => window.__densha.easy.phase === 'road', null, {timeout: 10000, polling: 30});
+    // d：0=あいこ 1=まける 2=かつ
+    const press = async d => {
+      const i = await page.evaluate(d => (window.__densha.easy.road.foe.hand + d) % 3, d);
+      const b = await page.$eval(`.ezHandCard[data-i="${i}"]`, e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+      await page.touchscreen.tap(...b);
+    };
+    const m = () => page.evaluate(() => { const r = window.__densha.easy.road; return [r.beaten, r.hearts]; });
+    await onRoad();
+    await page.waitForTimeout(2600);
+    assert.equal(await page.$$eval('.ezHandCard.glow', e => e.length), 1, 'さいしょは 光る');
+    await page.screenshot({path: path.join(OUT, 'easy-road.png')});
+    const y = await page.evaluate(() => window.__densha.easy.road.y);
+    await press(0);
+    assert.ok(await page.evaluate(() => window.__densha.easy.road.y) < y, 'あいこで おしかえす');
+    await press(2);
+    await page.waitForTimeout(180);
+    await page.screenshot({path: path.join(OUT, 'easy-road-win.png')});
+    assert.deepEqual(await m(), [1, 3]);
+    for (let i = 0; i < 3; i++) { await onRoad(); await press(2); }
+    assert.deepEqual(await m(), [4, 3]);
+    await onRoad();
+    assert.equal(await page.$$eval('.ezHandCard.glow', e => e.length), 0, 'なれたら 光らない');
+    await press(1);
+    await page.waitForTimeout(300);
+    await page.screenshot({path: path.join(OUT, 'easy-road-miss.png')});
+    assert.deepEqual(await m(), [4, 2]);
+    await onRoad();   // なにも しない → ぶつかる
+    await page.waitForFunction(() => window.__densha.easy.road.hearts === 1, null, {timeout: 10000});
+    await onRoad(); await press(1);
+    await page.waitForSelector('#dlg .result');
+    assert.match(await page.textContent('#dlg'), /4だい.*やっつけた/);
+    await waitPhase(page, 'over');
+    await page.screenshot({path: path.join(OUT, 'easy-road-end.png')});
+    await checkEasyFit(page, 'けっか', '#dlg button, #dlg p');
+    await page.click('#dlg button:has-text("もういっかい")');
+    await onRoad();
+    assert.deepEqual(await m(), [0, 3]);
+    // とちゅうで やめても、うらで すすまない
+    await page.click('#ezRoad [data-act=ezBack]');
+    await page.waitForSelector('#ezPlay:not(.hide)');
+    await page.waitForTimeout(500);
+    assert.equal(await page.evaluate(() => window.__densha.easy.phase), 'collect');
+    assert.deepEqual(page.errors, []);
+    await page.context().close();
+    log('  じゃんけん ロード OK');
+  };
   // いろいろな 大きさ
   const sizes = [['SE', SE], ['android', {width: 360, height: 560}], ['iphone15', {width: 393, height: 659}], ['ipad', {width: 820, height: 1100}], ['landscape', {width: 667, height: 375}]].map(([label, size]) => async () => {
     const p = await openEasy(browser, {size});
@@ -634,6 +688,15 @@ async function testEasy(browser) {
     await checkEasyFit(p, `あつめる ${label}`, '#ezCollect *');
     await fillCars(p);
     await checkEasyFit(p, `3だい ${label}`, '#ezCollect *');
+    await p.click('[data-act=ezRoad]', {force: true});
+    await checkEasyFit(p, `はやさ ${label}`, '#ezSpeed *');
+    await p.click('[data-speed=normal]');
+    await p.waitForFunction(() => window.__densha.easy.phase === 'road' && window.__densha.easy.road.y > .85, null, {timeout: 15000, polling: 30});
+    await checkEasyFit(p, `じゃんけん ロード ${label}`, '#ezRoad *');
+    const foe = await p.evaluate(() => { const r = q => document.querySelector(q).getBoundingClientRect(); return {foe: r('#ezFoe').height, over: r('#ezFoe').bottom - r('#ezHands').top}; });
+    assert.ok(foe.foe > 70 && foe.over < 10, `${label} ${JSON.stringify(foe)}`);
+    await p.screenshot({path: path.join(OUT, `easy-road-${label}.png`)});
+    await p.click('#ezRoad [data-act=ezBack]');
     await p.click('[data-act=ezDuo]');
     await waitPhase(p, 'choose');
     await checkEasyFit(p, `えらぶ ${label}`, '#ezChoose *');
@@ -648,7 +711,7 @@ async function testEasy(browser) {
     await p.context().close();
     log(`  ${label} OK`);
   });
-  await Promise.all([solo, duo, ...sizes].map(f => f()));
+  await Promise.all([solo, duo, roadPlay, ...sizes].map(f => f()));
 }
 
 // ───── 4. いろいろな 画面の 大きさ ─────

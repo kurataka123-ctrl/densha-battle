@@ -1,12 +1,23 @@
-// かんたんモード「くるまの おしくらべ」の きまり（計算だけ。画面とは きりはなしてある）
+// かんたんモードの きまり（計算だけ。画面とは きりはなしてある）
 // ──────────────────────────────────────────────
+// あそびは 2つ。
+//
+// 「じゃんけん ロード」
+// ・じゃんけんの 手を つけた くるまが 1だいずつ くる。ぶつかる 前に、かてる 手の くるまを えらぶ
+// ・かつと あいては ふきとび、つぎは すこし はやく なる
+// ・あいこは おしかえして えらびなおし（おしかえすのは 1だいに 1かい）
+// ・まける 手を えらぶか、まにあわないと ハートが 1つ へり、つぎは すこし おそく なる
+// ・さいしょの 数だい、あいこの あと、しっぱいの つぎは、かてる くるまを 光らせる
+//
+// 「くるまの おしくらべ」
 // ・画面を たたくと、じぶんの くるまが あいてを おす。はしまで おしだしたら かち
 // ・ひとり：コンピューターは はじめ つよく、だんだん つかれる。たたき続ければ、ゆっくりでも かてる
 // ・ふたり：たたく はやさの 差で おす。時間が たつほど うごきが 大きくなり、かならず 決まる
 // ・くるまの ちがいで 強さは かわらない（すきな くるまを えらべば よい）
 //
 // 今までの モードとは、でんしゃを きめる 乱数も 表も べつ。ここを かえても 今までの でんしゃは かわらない。
-import {TRAINS, NEW_CARS, checkJAN, randomJAN, fnv, rng} from './trains.js';
+import {TRAINS, NEW_CARS, HANDS, checkJAN, randomJAN, fnv, rng} from './trains.js';
+import {judge} from './battle.js';
 
 export const EASY_SIZE = 3;                 // あつめる かず
 export const EASY_LEVELS = [.85, 1, 1.15];  // あいての 強さ。ひとり たおすと 星 1つ、ぜんぶで ゆうしょう
@@ -26,11 +37,9 @@ const KINDS = Object.entries(WEIGHTS).map(([name, w]) => {
 });
 const TOTAL = KINDS.reduce((a, k) => a + k.w, 0);
 
+const pickKind = r => { let x = r * TOTAL; return KINDS.find(k => (x -= k.w) < 0) || KINDS[0]; };
 // JANコード → くるま（同じ コードなら いつも 同じ くるま）
-export function easyTrain(jan) {
-  let x = rng(fnv(SEED + ':' + jan))() * TOTAL;
-  return KINDS.find(k => (x -= k.w) < 0) || KINDS[0];
-}
+export const easyTrain = jan => pickKind(rng(fnv(SEED + ':' + jan))());
 
 // ほぞんした ならびが 正しいか
 export const validEasyJANs = a => Array.isArray(a) && a.length <= EASY_SIZE && new Set(a).size === a.length &&
@@ -53,6 +62,55 @@ export function easyRivals(names, random = Math.random) {
     out.push(pool[Math.floor(random() * pool.length)]);
   }
   return out;
+}
+
+// ───────── じゃんけん ロード ─────────
+// start：さいしょの 1だいが くるまでの 秒。up：かつごとに かける かず。min：いちばん はやい とき。hints：光らせる かず
+export const ROAD_MODES = {
+  slow: {start: 9, up: .93, min: 1.2, hints: 4},
+  normal: {start: 6, up: .92, min: .7, hints: 2},
+};
+export const HEARTS = 3;
+const SLOW_DOWN = 1.25;   // しっぱいした あと、おそく もどす わりあい
+const PUSH_BACK = .35;    // あいこで おしかえす きょり（道の ながさ＝1）
+
+// y：あいての いち（0=おく、1=ぶつかる）。foe：いま きて いる あいて（いないとき null）
+export function newRoad(mode) {
+  return {mode: ROAD_MODES[mode], time: ROAD_MODES[mode].start, hearts: HEARTS, beaten: 0, seen: 0, help: false, last: [], foe: null, y: 0};
+}
+export function nextFoe(m, random = Math.random) {
+  // 同じ 手は 3かい つづけない
+  const hands = HANDS.map((_, h) => h).filter(h => !(m.last.length === 2 && m.last.every(x => x === h)));
+  const hand = hands[Math.floor(random() * hands.length)];
+  m.last = [...m.last, hand].slice(-2);
+  m.foe = {...pickKind(random()), hand, tied: false, hint: m.seen < m.mode.hints || m.help};
+  m.seen++; m.help = false; m.y = 0;
+  return m.foe;
+}
+export const winningHand = hand => HANDS.findIndex((_, h) => judge(h, hand) === 1);
+function miss(m) {
+  m.hearts--; m.help = true; m.foe = null;
+  m.time = Math.min(m.mode.start, m.time * SLOW_DOWN);
+}
+// 手を だす。もどりち 'win' 'tie' 'lose'
+export function answer(m, hand) {
+  const r = judge(hand, m.foe.hand);
+  if (r === 1) {
+    m.beaten++; m.foe = null;
+    m.time = Math.max(m.mode.min, m.time * m.mode.up);
+    return 'win';
+  }
+  if (r === 2) { miss(m); return 'lose'; }
+  if (!m.foe.tied) m.y = Math.max(0, m.y - PUSH_BACK);
+  m.foe.tied = m.foe.hint = true;
+  return 'tie';
+}
+// dt 秒 すすめる。ぶつかったら true
+export function drive(m, dt) {
+  m.y = Math.min(1, m.y + dt / m.time);
+  if (m.y < 1) return false;
+  miss(m);
+  return true;
 }
 
 // ───────── おしくらべ ─────────

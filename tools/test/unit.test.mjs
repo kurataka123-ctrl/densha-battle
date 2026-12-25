@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {makeTrain, checkJAN, randomJAN, randomTeamJANs, findJANs, TRAINS, GEN_VER, NEW_CARS} from '../../js/trains.js';
 import {judge, damage, replay, teamProblem, cpuPick, makeTeam, canPick} from '../../js/battle.js';
-import {easyTrain, easyRivals, validEasyJANs, newMatch, tap, step, EASY_LEVELS} from '../../js/easy-rules.js';
+import {easyTrain, easyRivals, validEasyJANs, newMatch, tap, step, EASY_LEVELS, newRoad, nextFoe, answer, drive, winningHand, ROAD_MODES, HEARTS} from '../../js/easy-rules.js';
 import {commitHash, randomSalt} from '../../js/commit.js';
 
 const fixture = JSON.parse(fs.readFileSync(new URL('../fixtures/trains-v4.json', import.meta.url), 'utf8'));
@@ -267,6 +267,44 @@ test('おしくらべ：ふたりなら はやく たたいた ほうの かち�
   assert.equal(push(null, [4, 6]).winner, 1);
   assert.ok(Math.abs(push(null, [6, 4]).t - push(null, [4, 6]).t) < .5);
   assert.ok(push(null, [5, 5.2]).t <= 20.1); // ほぼ 同じでも 20秒で 決まる
+});
+
+test('じゃんけん ロード：かつと はやく、しっぱいで おそく なり、ハート 3つで おわる', () => {
+  for (const mode of Object.keys(ROAD_MODES)) {
+    const m = newRoad(mode), start = m.time;
+    for (let i = 0; i < 200; i++) { const f = nextFoe(m); assert.equal(answer(m, winningHand(f.hand)), 'win'); }
+    assert.equal(m.beaten, 200);
+    assert.equal(m.time, ROAD_MODES[mode].min);
+    const f = nextFoe(m);
+    assert.equal(answer(m, (winningHand(f.hand) + 1) % 3 === f.hand ? (winningHand(f.hand) + 2) % 3 : (winningHand(f.hand) + 1) % 3), 'lose');
+    assert.ok(m.time > ROAD_MODES[mode].min && m.time < start);
+    assert.equal(m.hearts, HEARTS - 1);
+    // しっぱいの つぎは 光らせる。なにも しないと ぶつかる
+    assert.equal(nextFoe(m).hint, true);
+    let t = 0;
+    while (!drive(m, .01)) t += .01;
+    assert.ok(Math.abs(t - ROAD_MODES[mode].min * 1.25) < .05);
+    assert.equal(m.hearts, HEARTS - 2);
+  }
+});
+
+test('じゃんけん ロード：あいこで おしかえすのは 1かいだけ（あいこの まま とまらない）', () => {
+  const m = newRoad('slow');
+  const f = nextFoe(m);
+  drive(m, 4.5);
+  assert.equal(answer(m, f.hand), 'tie');
+  const y = m.y;
+  assert.ok(y < .2 && m.foe.hint);
+  for (let i = 0; i < 20; i++) assert.equal(answer(m, f.hand), 'tie');
+  assert.equal(m.y, y);
+  assert.equal(m.hearts, HEARTS);
+});
+
+test('じゃんけん ロード：3つの 手が かたよらず、同じ 手は 3かい つづかない', () => {
+  const m = newRoad('slow'), n = [0, 0, 0], all = [];
+  for (let i = 0; i < 9000; i++) { const h = nextFoe(m).hand; n[h]++; all.push(h); }
+  n.forEach(c => assert.ok(Math.abs(c / 9000 - 1 / 3) < .03, n.join()));
+  assert.ok(!all.some((h, i) => i > 1 && h === all[i - 1] && h === all[i - 2]));
 });
 
 test('かんたん：こわれた ほぞんデータは つかわない', () => {
