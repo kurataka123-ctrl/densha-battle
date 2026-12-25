@@ -86,7 +86,11 @@
 .tBtn.how { color: #fff; background: linear-gradient(#64c2ff 0%, #2f8ef0 50%, #1d64d6 100%); text-shadow: 0 2px 0 #13408f; }
 .tBtn.how .q { width: calc(var(--u) * 8); height: calc(var(--u) * 8); font-size: 1.15em; line-height: 1; text-shadow: 0 0 0 transparent;
   -webkit-text-stroke: calc(var(--u) * .9) #1b2a5c; paint-order: stroke fill; }
-.tBtn.set { width: 84%; color: #fff; background: linear-gradient(#8be36a 0%, #3fbf3a 50%, #23962a 100%); text-shadow: 0 2px 0 #13661a; }
+.tBtn.easy { color: #fff; background: linear-gradient(#ff9ec4 0%, #f2558f 50%, #d42a6c 100%); text-shadow: 0 2px 0 #8f1546; }
+.tRow { display: flex; gap: calc(var(--u) * 4); width: 92%; }
+.tRow .tBtn { flex: 1 1 0; width: auto; min-width: 0; min-height: max(48px, calc(var(--u) * 14)); padding: 0 2%; gap: calc(var(--u) * 1.6); font-size: clamp(17px, calc(var(--u) * 4.2), 26px); letter-spacing: 0; }
+.tRow .tBtn .ic svg, .tRow .tBtn .q { width: calc(var(--u) * 6); height: calc(var(--u) * 6); }
+.tBtn.set { color: #fff; background: linear-gradient(#8be36a 0%, #3fbf3a 50%, #23962a 100%); text-shadow: 0 2px 0 #13661a; }
 .tBtn.set .ic svg { width: calc(var(--u) * 8.4); height: calc(var(--u) * 8.4); color: #fff; filter: drop-shadow(0 0 1px #13661a) drop-shadow(0 2px 0 #13661a); display: block; }
 
 /* よこむき：タイトルを 左、ボタンを 右 に ならべる */
@@ -100,6 +104,8 @@
   .tBtn { font-size: max(20px, calc(var(--u) * 6.6)); min-height: max(52px, calc(var(--u) * 15)); }
   .tBtn.start { font-size: max(24px, calc(var(--u) * 8)); min-height: max(60px, calc(var(--u) * 19)); }
   .tBtn.start .ic svg { width: calc(var(--u) * 11); }
+  .tRow .tBtn { font-size: max(14px, calc(var(--u) * 3.7)); min-height: 48px; gap: var(--u); }
+  .tRow .tBtn .ic svg, .tRow .tBtn .q { width: calc(var(--u) * 4); height: calc(var(--u) * 4); }
 }
 
 /* せってい */

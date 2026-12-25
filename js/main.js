@@ -8,6 +8,7 @@ import * as scanner from './scanner.js';
 import {APP_VERSION} from './config.js';
 import {CpuRoom} from './cpu.js';
 import * as online from './online.js';
+import {initEasy, easyState} from './easy.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -130,7 +131,13 @@ function showGet(t, gone, notSaved) {
 
 // カメラ
 let scan = {stop: null, stream: null, hintTimer: 0};
-async function startScan() {
+// よみとった あとの うごき。かんたんモードは じぶんの ものを わたす
+const collectScan = {
+  onCode: addJAN,
+  onError: text => setMsg('cMsg', text + '「しゃしんで よむ」を つかってね'),
+  lateHint: 'よめない ときは「しゃしんで よむ」や「ばんごうで いれる」も あるよ',
+};
+async function startScan(target = collectScan) {
   scanner.warmUp();
   setMsg('cMsg', '');
   $('scanLayer').classList.remove('hide');
@@ -140,18 +147,18 @@ async function startScan() {
     scan.stream = await scanner.openCamera($('video'));
     if ($('scanLayer').classList.contains('hide')) { scanner.closeCamera($('video'), scan.stream); return; }
     $('scanMsg').textContent = 'バーコードを わくの なかに いれてね';
-    scan.hintTimer = setTimeout(() => { $('scanHint').textContent = 'よめない ときは「しゃしんで よむ」や「ばんごうで いれる」も あるよ'; }, 15000);
-    scan.stop = scanner.scanLoop($('video'), code => { stopScan(); addJAN(code); });
+    scan.hintTimer = setTimeout(() => { $('scanHint').textContent = target.lateHint; }, 15000);
+    scan.stop = scanner.scanLoop($('video'), code => { stopScan(); target.onCode(code); });
   } catch (e) {
     stopScan();
     const kind = scanner.cameraErrorKind(e);
     SE.bad();
-    setMsg('cMsg', {
+    target.onError({
       denied: 'カメラを つかう きょかが ないよ。',
       nocamera: 'カメラが みつからないよ。',
       busy: 'カメラが ほかの アプリで つかわれて いるよ。',
       unsupported: 'この ブラウザでは カメラが つかえないよ。',
-    }[kind] + '「しゃしんで よむ」を つかってね');
+    }[kind]);
     if (kind === 'denied') {
       dialog(`<h2>カメラの きょか</h2><p style="text-align:left">おとなの かたへ：カメラを つかう ことを ゆるして ください。</p><ol><li>iPhone：Safari の アドレスバーの「ぁあ」（または ページの せってい）→「カメラ」→「許可」。または 設定アプリ → アプリ → Safari → カメラ。</li><li>Android：アドレスバーの 左の マーク → 権限 → カメラ。</li></ol><p class="note">そのあと もういちど「バーコードを よみとる」を おしてね。</p>`);
     }
@@ -838,6 +845,8 @@ const ACT = {
   },
 };
 
+Object.assign(ACT, initEasy({startScan, dialog, confetti, showTitle, hideTitle, syncSound}));
+
 document.addEventListener('click', e => {
   unlock();
   const d = e.target.closest('[data-dlg]');
@@ -879,7 +888,7 @@ function syncSound() {
 onBgmAvail(ok => { document.documentElement.classList.toggle('noBgm', !ok); });
 
 // テストの ときだけ、なかの ようすを 見られる ように する
-if (/[?&](emu|test)\b/.test(location.search)) window.__densha = {app, B, bgmState, SE};
+if (/[?&](emu|test)\b/.test(location.search)) window.__densha = {app, B, bgmState, SE, easy: easyState};
 
 // ───────── はじまり ─────────
 async function boot() {

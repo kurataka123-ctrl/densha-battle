@@ -1,6 +1,6 @@
 // 画面の テスト（本物の ブラウザで 2台の スマホを まねて あそぶ）。
 // Firebase エミュレーターの 上で うごかす：  cd tools && npm run test:e2e
-//   node tools/test/e2e.mjs [cpu|online|scan|layout|cars|all]   （エミュレーターが いるのは online）
+//   node tools/test/e2e.mjs [cpu|online|scan|layout|cars|easy|all]   （エミュレーターが いるのは online）
 import {createRequire} from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,7 +20,7 @@ const ROOT = path.resolve(new URL('../..', import.meta.url).pathname);
 const OUT = path.join(ROOT, 'tools', 'test-results');
 fs.mkdirSync(OUT, {recursive: true});
 const SDK_DIR = [path.join(ROOT, 'tools', 'node_modules', 'firebase'), '/home/user/devtools/node_modules/firebase'].find(d => fs.existsSync(d));
-const PORT = 8080;
+const PORT = +(process.env.PORT || 8080);   // どうじに いくつか うごかす ときは かえる
 const BASE = `http://127.0.0.1:${PORT}/`;
 const SE = {width: 375, height: 553};   // iPhone SE（第3世代）の Safari で 見える はんい
 const only = process.argv[2] || 'all';
@@ -495,6 +495,140 @@ async function testCars(browser) {
   }
 }
 
+// ───── 6. かんたんモード ─────
+const EASY_OWN = ['densha-easy-team'];
+async function openEasy(browser, opt = {}) {
+  const page = await newPhone(browser, {collection: COLLECTION_A, ...opt});
+  await page.goto(BASE + '?test');
+  await page.waitForSelector('#vTitle:not(.hide)');
+  return page;
+}
+// 画面の ものが ぜんぶ 画面の 中に あるか・字が きれて いないか・おせる 大きさか
+async function checkEasyFit(page, label, sel) {
+  const bad = await page.evaluate(sel => [...document.querySelectorAll(sel)].filter(e => e.offsetParent !== null || e.closest('svg')).flatMap(e => {
+    const r = e.getBoundingClientRect();
+    if (r.width === 0) return [];
+    const out = [];
+    if (r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5) out.push('はみだし');
+    if (e.matches('button, label') && (r.height < 38 || r.width < 38)) out.push('ちいさい');
+    if (e.matches('button, label, .ezNm, h2') && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)) out.push('もじ きれ');
+    return out.map(o => `${o}: ${e.id || e.className} ${JSON.stringify(r)}`);
+  }), sel);
+  assert.deepEqual(bad, [], label);
+}
+async function waitEasyChoose(page) { await page.waitForFunction(() => window.__densha.easy.phase === 'choose', null, {timeout: 10000}); }
+// win: 'me' なら かつ くるま、'op' なら まける くるま、'tie' なら あいこ に なる くるまを タップ
+async function easyRound(page, want, onArena) {
+  await waitEasyChoose(page);
+  const i = await page.evaluate(want => {
+    const E = window.__densha.easy;
+    const cpu = [0, 1, 2].find(i => i !== E.rest);
+    E.pickCpu = () => cpu;
+    const h = E.cpu[cpu].hand;
+    const mine = {me: (h + 2) % 3, op: (h + 1) % 3, tie: h}[want];
+    return E.team.findIndex(t => t.hand === mine);
+  }, want);
+  await page.click(`.ezCard[data-i="${i}"]`);
+  if (onArena) await onArena();
+  await page.waitForFunction(() => window.__densha.easy.phase !== 'reveal', null, {timeout: 10000});
+}
+
+async function testEasy(browser) {
+  log('かんたんモード');
+  const keep = p => p.evaluate(own => JSON.stringify(Object.entries(localStorage).filter(([k]) => !own.includes(k)).sort()), EASY_OWN);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'densha-easy-'));
+  const page = await openEasy(browser);
+  const before = await keep(page);
+  await page.click('[data-act=ezEnter]');
+  await page.waitForSelector('#ezCollect:not(.hide)');
+  await page.screenshot({path: path.join(OUT, 'easy-collect.png')});
+  await checkEasyFit(page, 'あつめる', '#ezCollect *');
+  // しゃしんで 1だい。同じ ものは ふえない
+  const f = path.join(tmp, 'a.png');
+  fs.writeFileSync(f, await barcodePNG(page, jan('490123456789')));
+  await page.setInputFiles('#ezPhoto', f);
+  await page.waitForSelector('#getLayer:not(.hide)', {timeout: 20000});
+  await page.waitForTimeout(1100);
+  await page.screenshot({path: path.join(OUT, 'easy-get.png')});
+  await page.click('[data-act=ezGetClose]');
+  await page.setInputFiles('#ezPhoto', f);
+  await page.waitForFunction(() => /もう いる/.test(document.getElementById('ezMsg').textContent), null, {timeout: 20000});
+  await checkEasyFit(page, 'メッセージあり', '#ezCollect *');
+  assert.equal(await page.evaluate(() => window.__densha.easy.jans.length), 1);
+  // カメラが つかえなくても、おまかせで そろう
+  await page.click('[data-act=ezFill]');
+  await page.waitForFunction(() => { const e = window.__densha.easy; return e.jans.length === 3 && !e.filling; }, null, {timeout: 10000});
+  await page.waitForTimeout(700);
+  await page.screenshot({path: path.join(OUT, 'easy-ready.png')});
+  await checkEasyFit(page, '3だい', '#ezCollect *');
+  // かち：あいこ・まけ も まぜる
+  await page.click('[data-act=ezFight]', {force: true});
+  await waitEasyChoose(page);
+  await page.screenshot({path: path.join(OUT, 'easy-battle.png')});
+  await checkEasyFit(page, 'しょうぶ', '#ezBattle *');
+  const st = () => page.evaluate(() => window.__densha.easy.stars.join());
+  await easyRound(page, 'tie'); assert.equal(await st(), '0,0');
+  await easyRound(page, 'op'); assert.equal(await st(), '0,1');
+  assert.equal(await page.$$eval('.ezOc.rest', e => e.length), 1);
+  await easyRound(page, 'me', async () => {
+    await page.waitForTimeout(3800);
+    await page.screenshot({path: path.join(OUT, 'easy-arena.png')});
+    await checkEasyFit(page, 'えんしゅつ', '#ezArena .aCall, #ezArena .aSide, #ezArena .ezStars');
+  });
+  assert.equal(await st(), '1,1');
+  await page.screenshot({path: path.join(OUT, 'easy-rest.png')});
+  await checkEasyFit(page, 'おやすみ', '#ezBattle *');
+  await easyRound(page, 'me'); await easyRound(page, 'me');
+  assert.equal(await st(), '3,1');
+  await page.waitForSelector('#dlg .result.win');
+  await page.waitForTimeout(900);
+  await page.screenshot({path: path.join(OUT, 'easy-win.png')});
+  await checkEasyFit(page, 'けっか', '#dlg button, #dlg p, #dlg .ezStars');
+  // もういちど → まけ → とちゅうで やめる → よみこみなおしても 3だい のこる
+  await page.click('#dlg button:has-text("もういっかい")');
+  for (let i = 0; i < 3; i++) await easyRound(page, 'op');
+  await page.waitForSelector('#dlg .result:has-text("おしい")');
+  await page.click('#dlg button:has-text("もういっかい")');
+  await waitEasyChoose(page);
+  await page.click('[data-act=ezQuit]');
+  await page.click('#dlg button:has-text("おわる")');
+  await page.waitForSelector('#vTitle:not(.hide)');
+  assert.equal(await keep(page), before, '今までの ほぞんデータが かわった');
+  await page.reload();
+  await page.click('[data-act=ezEnter]');
+  await page.waitForSelector('#ezFight:not(.hide)');
+  await page.click('[data-act=ezReset]');
+  await page.waitForSelector('#ezScan:not(.hide)');
+  assert.equal(await page.$$eval('.ezSlot.empty', e => e.length), 3);
+  // かんたんモードから もどっても、今までの モードは そのまま つかえる
+  await page.click('[data-act=ezHome]');
+  await closeIntro(page);
+  assert.equal(await page.$$eval('#cList .tc', e => e.length), COLLECTION_A.length);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+
+  // いろいろな 大きさ
+  await Promise.all([['SE', SE], ['android', {width: 360, height: 560}], ['iphone15', {width: 393, height: 659}], ['ipad', {width: 820, height: 1100}], ['landscape', {width: 667, height: 375}]].map(async ([label, size]) => {
+    const p = await openEasy(browser, {size});
+    await p.waitForTimeout(200);
+    await p.screenshot({path: path.join(OUT, `easy-title-${label}.png`)});
+    await checkEasyFit(p, `タイトル ${label}`, '#vTitle .tBtn');
+    await p.click('[data-act=ezEnter]');
+    await checkEasyFit(p, `あつめる ${label}`, '#ezCollect *');
+    await p.click('[data-act=ezFill]');
+    await p.waitForFunction(() => { const e = window.__densha.easy; return e.jans.length === 3 && !e.filling; }, null, {timeout: 10000});
+    await p.waitForTimeout(700);
+    await checkEasyFit(p, `3だい ${label}`, '#ezCollect *');
+    await p.click('[data-act=ezFight]', {force: true});
+    await easyRound(p, 'tie', async () => { await p.waitForTimeout(2200); await checkEasyFit(p, `えんしゅつ ${label}`, '#ezArena .aCall, #ezArena .aSide'); });
+    await p.screenshot({path: path.join(OUT, `easy-battle-${label}.png`)});
+    await checkEasyFit(p, `しょうぶ ${label}`, '#ezBattle *');
+    assert.deepEqual(p.errors, []);
+    await p.context().close();
+    log(`  ${label} OK`);
+  }));
+}
+
 // ───── 4. いろいろな 画面の 大きさ ─────
 async function testLayout(browser) {
   log('画面の 大きさ');
@@ -523,6 +657,7 @@ try {
   if (only === 'all' || only === 'cpu') await testCpu(browser);
   if (only === 'all' || only === 'layout') await testLayout(browser);
   if (only === 'all' || only === 'cars') await testCars(browser);
+  if (only === 'all' || only === 'easy') await testEasy(browser);
   if (only === 'all' || only === 'scan') await testScan(browser);
   if (only === 'all' || only === 'online') await testOnline(browser);
   log('ぜんぶ OK');

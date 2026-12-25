@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800;900&display=swap">
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/title.css">
+<link rel="stylesheet" href="css/easy.css">
 </head>
 <body>
 <div id="app">
@@ -205,8 +206,11 @@
     </div>
     <div class="tBtns">
       <button type="button" class="tBtn start" data-act="titleStart"><span class="ic"><svg viewBox="0 0 60 36"><use href="#tBarcode"/></svg></span><span class="tx">はじめる</span></button>
-      <button type="button" class="tBtn how" data-act="titleHowto"><span class="ic q">?</span><span class="tx">あそびかた</span></button>
-      <button type="button" class="tBtn set" data-act="titleSettings"><span class="ic"><svg viewBox="0 0 24 24"><use href="#tGear"/></svg></span><span class="tx">せってい</span></button>
+      <button type="button" class="tBtn easy" data-act="ezEnter"><span class="ic" aria-hidden="true">🚗</span><span class="tx">かんたん</span></button>
+      <div class="tRow">
+        <button type="button" class="tBtn how" data-act="titleHowto"><span class="ic q">?</span><span class="tx">あそびかた</span></button>
+        <button type="button" class="tBtn set" data-act="titleSettings"><span class="ic"><svg viewBox="0 0 24 24"><use href="#tGear"/></svg></span><span class="tx">せってい</span></button>
+      </div>
     </div>
   </div>
 
@@ -267,6 +271,35 @@
   </div>
   <!-- しょうぶの えんしゅつ（2人とも えらんだら がめん いっぱいに だす） -->
   <div class="arena hide" id="bArena" aria-live="polite"></div>
+</section>
+
+<!-- ===== かんたんモード（全画面） ===== -->
+<section id="vEasy" class="ez hide" aria-label="かんたんモード">
+  <div class="ezWrap" id="ezCollect">
+    <div class="ezHead">
+      <button class="iconbtn" type="button" data-act="ezHome" aria-label="タイトルへ">🏠</button>
+      <h2>くるまを 3だい あつめよう</h2>
+      <button class="iconbtn" type="button" data-act="ezSound" id="ezSound" aria-label="おと">🔊</button>
+    </div>
+    <div class="ezSlots" id="ezSlots"></div>
+    <p class="ezMsg" id="ezMsg" role="status" aria-live="polite"></p>
+    <button class="btn huge ezPulse" type="button" data-act="ezScan" id="ezScan">📷 <svg class="code" viewBox="0 0 60 36" aria-hidden="true"><use href="#tBarcode"/></svg> ピッ！</button>
+    <div class="ezTools" id="ezTools">
+      <label class="btn sub" for="ezPhoto">🖼 しゃしん</label>
+      <button class="btn sub" type="button" data-act="ezFill">🎲 おまかせ</button>
+    </div>
+    <input id="ezPhoto" type="file" accept="image/*" capture="environment" class="hide">
+    <button class="btn huge red ezPulse hide" type="button" data-act="ezFight" id="ezFight">✊✌️✋ しょうぶ！</button>
+    <button class="btn sub hide" type="button" data-act="ezReset" id="ezReset">🔄 あつめなおす</button>
+  </div>
+  <div class="ezWrap hide" id="ezBattle">
+    <div class="ezSide op"><span role="img" aria-label="あいて">🤖</span><span class="ezStars" id="ezOppStars"></span><button class="iconbtn" type="button" data-act="ezQuit" aria-label="おわる">🏠</button></div>
+    <div class="ezOpp" id="ezOpp"></div>
+    <p class="ezAsk">👇 どれで しょうぶ する？<small id="ezHint" class="hide">💤 の くるまは つぎ でて こないよ</small></p>
+    <div class="ezMine" id="ezMine"></div>
+    <div class="ezSide me"><span role="img" aria-label="じぶん">😀</span><span class="ezStars" id="ezMyStars"></span><span></span></div>
+  </div>
+  <div class="arena hide" id="ezArena" aria-live="polite"></div>
 </section>
 
 <!-- ===== カメラ ===== -->

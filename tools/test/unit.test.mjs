@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {makeTrain, checkJAN, randomJAN, randomTeamJANs, findJANs, TRAINS, GEN_VER, NEW_CARS} from '../../js/trains.js';
 import {judge, damage, replay, teamProblem, cpuPick, makeTeam, canPick} from '../../js/battle.js';
+import {easyTrain, easyTeam, easyCpuJANs, easyCpuPick, validEasyJANs} from '../../js/easy-rules.js';
 import {commitHash, randomSalt} from '../../js/commit.js';
 
 const fixture = JSON.parse(fs.readFileSync(new URL('../fixtures/trains-v4.json', import.meta.url), 'utf8'));
@@ -219,4 +220,42 @@ test('コミット：同じ 入力なら 同じ ハッシュ、ちがえば ち�
   assert.notEqual(await commitHash({...base, i: 2}), h);
   assert.notEqual(await commitHash({...base, round: 2}), h);
   assert.match(randomSalt(), /^[0-9a-f]{32}$/);
+});
+
+// ───────── かんたんモード ─────────
+test('かんたん：同じ コードは 同じ くるま、チームの 手は かならず 3しゅるい', () => {
+  for (let i = 0; i < 2000; i++) {
+    const jans = [randomJAN(), randomJAN(), randomJAN()];
+    const team = easyTeam(jans);
+    assert.deepEqual(team.map(t => t.hand).sort(), [0, 1, 2]);
+    team.forEach((t, k) => assert.equal(t.name, easyTrain(jans[k]).name));
+    // あとから ふえても、さきに いる くるまの 手は かわらない
+    assert.deepEqual(easyTeam(jans.slice(0, 2)), team.slice(0, 2));
+  }
+});
+
+test('かんたん：くるまが でやすく、キャンピングカーも でる', () => {
+  const n = 20000, count = {};
+  let cars = 0;
+  for (let i = 0; i < n; i++) { const t = easyTrain(randomJAN()); count[t.name] = (count[t.name] || 0) + 1; if (t.car) cars++; }
+  assert.ok(Math.abs(cars / n - .7) < .02, `くるま ${cars / n}`);
+  assert.ok(Math.abs(count['キャンピングカー'] / n - .18) < .02);
+  assert.equal(Object.keys(count).length, 15);
+});
+
+test('かんたん：コンピューターは かさならない くるまで、おやすみの くるまを ださない', () => {
+  for (let i = 0; i < 300; i++) {
+    const mine = [randomJAN(), randomJAN(), randomJAN()];
+    const names = easyCpuJANs(mine).map(j => easyTrain(j).name);
+    assert.equal(new Set(names).size, 3);
+    assert.ok(!mine.some(j => names.includes(easyTrain(j).name)));
+  }
+  for (const rest of [0, 1, 2]) for (const r of [0, .3, .5, .99]) assert.notEqual(easyCpuPick(rest, () => r), rest);
+  assert.deepEqual([0, .4, .99].map(r => easyCpuPick(null, () => r)), [0, 1, 2]);
+});
+
+test('かんたん：こわれた ほぞんデータは つかわない', () => {
+  const j = randomJAN();
+  assert.ok(validEasyJANs([]) && validEasyJANs([j]));
+  for (const bad of [null, {}, [j, j], ['123'], [1], Array.from({length: 4}, randomJAN)]) assert.ok(!validEasyJANs(bad));
 });

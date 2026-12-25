@@ -44,6 +44,15 @@ export function trainSVG(t, flip = false) {
         `<rect x="30" y="24" width="30" height="16" rx="3" fill="#cfe9ff" stroke="#14213a" stroke-width="2"/><rect x="70" y="24" width="30" height="16" rx="3" fill="#cfe9ff" stroke="#14213a" stroke-width="2"/>` +
         `<rect x="216" y="50" width="10" height="5" fill="#ffd23f"/>` + wh([56, 186], 13, '#222');
       break;
+    case 'camper': // キャンピングカー：うんてんせきの 上まで はりだした しろい へや、オレンジの おび
+      b = `<path d="M14 70 V14 Q14 8 20 8 H196 Q206 8 206 18 V30 Q206 35 200 35 H184 L204 52 L222 56 Q228 58 228 64 V70Z" fill="${c}" stroke="#14213a" stroke-width="3" stroke-linejoin="round"/>` +
+        `<path d="M15 50 H172 V57 H15Z" fill="${s}"/><path d="M15 60 H172 V64 H15Z" fill="#8a5a3c"/>` +
+        `<path d="M176 38 H183 L198 52 H176Z" fill="#cfe9ff" stroke="#14213a" stroke-width="2"/><rect x="176" y="14" width="22" height="13" rx="3" fill="#cfe9ff" stroke="#14213a" stroke-width="2"/>` +
+        `<rect x="30" y="20" width="34" height="20" rx="4" fill="#cfe9ff" stroke="#14213a" stroke-width="2"/><path d="M31 21 H42 Q41 32 31 36Z M63 21 H52 Q53 32 63 36Z" fill="#ffd23f"/>` +
+        `<rect x="76" y="20" width="34" height="20" rx="4" fill="#cfe9ff" stroke="#14213a" stroke-width="2"/><path d="M77 21 H88 Q87 32 77 36Z M109 21 H98 Q99 32 109 36Z" fill="#ffd23f"/>` +
+        `<rect x="126" y="18" width="26" height="51" rx="3" fill="#fff" stroke="#14213a" stroke-width="2"/><rect x="131" y="23" width="16" height="14" rx="2" fill="#cfe9ff" stroke="#14213a" stroke-width="1.5"/><circle cx="131" cy="48" r="2" fill="#14213a"/>` +
+        `<rect x="217" y="57" width="10" height="6" fill="#ffd23f"/>` + wh([52, 194], 13, '#222');
+      break;
     default: // box（つうきん でんしゃ）
       b = panto(70) + panto(170) + `<rect x="16" y="20" width="208" height="52" rx="8" fill="${c}" stroke="#14213a" stroke-width="3"/><rect x="16" y="54" width="208" height="8" fill="${s}"/>${win(28, 7, 30, 16, 12)}<rect x="196" y="28" width="20" height="26" rx="3" fill="#cfe9ff" stroke="#14213a" stroke-width="2"/>` + wh([44, 74, 166, 196]);
   }

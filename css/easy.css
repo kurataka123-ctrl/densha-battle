@@ -1,0 +1,59 @@
+/* かんたんモード：年長さん向け。え と マークを 大きく、ボタンは すくなく。
+   iPhone SE（第3世代）の Safari（375×553）で スクロールなしに おさまる ように つくる */
+.ez { position: fixed; inset: 0; z-index: 30; background: linear-gradient(var(--bg), var(--sky2)); overflow: hidden; --me: var(--p1); --op: var(--p2); }
+.ezWrap { max-width: 520px; height: 100vh; height: 100dvh; margin: 0 auto; display: flex; flex-direction: column; gap: 8px;
+  padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
+.ezHead { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #fff; }
+.ezHead h2 { margin: 0; font-size: clamp(20px, 6vw, 28px); font-weight: 800; line-height: 1.15; text-align: center; text-shadow: 0 2px 0 #0003; }
+.ezSlots, .ezMine { flex: 1 1 0; min-height: 0; display: grid; grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ezSlot, .ezCard { position: relative; min-height: 0; display: flex; align-items: center; justify-content: space-between; gap: 6px; background: #fff; color: #14213a;
+  border: 4px solid #fff; border-radius: 20px; padding: 2px 10px 2px 6px; overflow: hidden; }
+.ezSlot svg, .ezCard svg { flex: 1 1 0; width: 0; height: 100%; padding-bottom: 19px; }
+.ezNm { position: absolute; left: 12px; bottom: 2px; font-size: 14px; font-weight: 800; line-height: 1.2; }
+.ezHand { flex: none; font-size: clamp(44px, 15vw, 68px); line-height: 1; }
+.ezSlot.empty { justify-content: center; background: #ffffff40; border: 4px dashed #fff; }
+.ezSlot.empty .q { font-size: 44px; font-weight: 800; color: #fff; opacity: .7; }
+.ezSlot.next { background: #ffffff80; }
+.ezSlot.new { animation: arrive .6s cubic-bezier(.2, .9, .3, 1.2); }
+.ezMsg { flex: none; margin: 0; color: #14213a; background: #fff8d6; border-radius: 12px; padding: 4px 10px; font-size: 15px; font-weight: 800; line-height: 1.35; text-align: center; }
+.ezMsg:empty { display: none; }
+.ezTools { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ez .btn { flex: none; }
+.ez .btn.huge { font-size: clamp(26px, 8vw, 34px); }
+.ez .btn.huge .code { width: 60px; height: auto; }
+.ezPulse { animation: ezPulse 1.4s ease-in-out infinite; }
+@keyframes ezPulse { 50% { transform: scale(1.035); } }
+.ezGetHand { font-size: 0; margin: 6px 0; }
+
+/* しょうぶ */
+.ezSide { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #fff; border-radius: 14px; padding: 2px 8px; font-size: 26px; line-height: 1.3; }
+.ezSide.op { background: var(--op); } .ezSide.me { background: var(--me); }
+.ezStars { display: inline-flex; gap: 4px; justify-content: center; }
+.ezStars i { font-style: normal; font-size: 28px; line-height: 1.1; color: #0b142455; }
+.ezStars i.on { color: var(--y); text-shadow: 0 2px 0 #0006; }
+.ezStars i.got { animation: ezGot .7s cubic-bezier(.2, .9, .3, 1.5); }
+@keyframes ezGot { from { transform: scale(4) rotate(-120deg); opacity: 0; } }
+.ezStars.big i { font-size: 54px; }
+.aSide .ezStars i { color: #ffffff40; } .aSide .ezStars i.on { color: var(--y); }
+.ezSide .iconbtn { width: 40px; height: 40px; font-size: 20px; }
+.ezOpp { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.ezOc { position: relative; background: #fff; border-radius: 14px; padding: 4px; text-align: center; }
+.ezOc svg { display: block; width: 100%; height: auto; max-height: 44px; }
+.ezOc .ezHand { font-size: 30px; }
+.ezOc.rest > svg, .ezOc.rest > .ezHand { opacity: .25; filter: grayscale(1); }
+.ezOc .zzz { position: absolute; inset: 0; display: grid; place-items: center; font-size: 40px; }
+.ezAsk { flex: none; margin: 0; color: #fff; text-align: center; font-weight: 800; font-size: clamp(18px, 5.4vw, 24px); line-height: 1.2; text-shadow: 0 2px 0 #0003; }
+.ezAsk small { display: block; font-size: 13px; }
+.ezCard { appearance: none; width: 100%; border-color: var(--y); box-shadow: 0 4px 0 var(--yd); cursor: pointer; }
+.ezCard:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--yd); }
+.ezCard:focus-visible { outline: 4px solid var(--p2); outline-offset: 2px; }
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .ezWrap { max-width: 960px; }
+  .ezSlots { grid-template-rows: minmax(0, 1fr); grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ezSlot { flex-direction: column; } .ezSlot svg { width: 100%; }
+  .ez .btn.huge { min-height: 60px; }
+  #ezBattle { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: auto auto 1fr auto; }
+  #ezBattle > .ezMine { grid-column: 2; grid-row: 1 / -1; }
+  .ezSide.me { grid-row: 4; }
+}
