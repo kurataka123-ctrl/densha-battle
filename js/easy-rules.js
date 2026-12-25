@@ -1,14 +1,15 @@
-// かんたんモードの きまり（計算だけ。画面とは きりはなしてある）
+// かんたんモード「くるまの おしくらべ」の きまり（計算だけ。画面とは きりはなしてある）
 // ──────────────────────────────────────────────
-// ・3だいで 1チーム。手は かならず グー・チョキ・パー が 1つずつ（どれを だすか えらぶ いみが なくならないように）
-// ・かつと 星 1つ。さきに 3つ とったら かち。まけても くるまは へらない。あいこは 星なしで もう1かい
-// ・コンピューターは、まえの 回に だした くるまを つづけて ださない（おやすみ 💤 として 見せる）
+// ・画面を たたくと、じぶんの くるまが あいてを おす。はしまで おしだしたら かち
+// ・ひとり：コンピューターは はじめ つよく、だんだん つかれる。たたき続ければ、ゆっくりでも かてる
+// ・ふたり：たたく はやさの 差で おす。時間が たつほど うごきが 大きくなり、かならず 決まる
+// ・くるまの ちがいで 強さは かわらない（すきな くるまを えらべば よい）
 //
 // 今までの モードとは、でんしゃを きめる 乱数も 表も べつ。ここを かえても 今までの でんしゃは かわらない。
-import {TRAINS, NEW_CARS, HANDS, checkJAN, randomJAN, fnv, rng} from './trains.js';
+import {TRAINS, NEW_CARS, checkJAN, randomJAN, fnv, rng} from './trains.js';
 
-export const EASY_SIZE = 3;   // 1チームの かず
-export const EASY_STARS = 3;  // さきに この かずの 星を とったら かち
+export const EASY_SIZE = 3;                 // あつめる かず
+export const EASY_LEVELS = [.85, 1, 1.15];  // あいての 強さ。ひとり たおすと 星 1つ、ぜんぶで ゆうしょう
 
 const SEED = 'e1';            // かえると、同じ バーコードでも 別の くるまに なる
 
@@ -25,23 +26,10 @@ const KINDS = Object.entries(WEIGHTS).map(([name, w]) => {
 });
 const TOTAL = KINDS.reduce((a, k) => a + k.w, 0);
 
-// JANコード → くるま（同じ コードなら いつも 同じ くるま）。hand は きぼうの 手で、チームの 中で かわる ことが ある
+// JANコード → くるま（同じ コードなら いつも 同じ くるま）
 export function easyTrain(jan) {
-  const r = rng(fnv(SEED + ':' + jan));
-  let x = r() * TOTAL, kind = KINDS[0];
-  for (const k of KINDS) { if ((x -= k.w) < 0) { kind = k; break; } }
-  return {...kind, jan, hand: Math.floor(r() * HANDS.length)};
-}
-
-// JAN の ならび → チーム。手が かさなったら、あいて いる 手に かえる
-export function easyTeam(jans) {
-  const used = new Set();
-  return jans.map(jan => {
-    const t = easyTrain(jan);
-    while (used.has(t.hand)) t.hand = (t.hand + 1) % HANDS.length;
-    used.add(t.hand);
-    return t;
-  });
+  let x = rng(fnv(SEED + ':' + jan))() * TOTAL;
+  return KINDS.find(k => (x -= k.w) < 0) || KINDS[0];
 }
 
 // ほぞんした ならびが 正しいか
@@ -56,20 +44,46 @@ export function randomEasyJAN(names = []) {
   }
 }
 
-// コンピューターの チーム。じぶんの くるまとも、おたがいとも かさならない
-export function easyCpuJANs(myJans) {
-  const names = myJans.map(j => easyTrain(j).name);
+// コンピューターの くるま 3だい。じぶんの くるまとも、おたがいとも かさならない。さいごは しんかんせん
+export function easyRivals(names, random = Math.random) {
   const out = [];
-  while (out.length < EASY_SIZE) {
-    const jan = randomEasyJAN(names);
-    names.push(easyTrain(jan).name);
-    out.push(jan);
+  for (let i = 0; i < EASY_LEVELS.length; i++) {
+    const last = i === EASY_LEVELS.length - 1;
+    const pool = KINDS.filter(k => (k.sh === 'bullet') === last && !names.includes(k.name) && !out.includes(k));
+    out.push(pool[Math.floor(random() * pool.length)]);
   }
   return out;
 }
 
-// コンピューターが だす くるま。rest は おやすみの 番号（なければ null）
-export function easyCpuPick(rest, random = Math.random) {
-  const ok = Array.from({length: EASY_SIZE}, (_, i) => i).filter(i => i !== rest);
-  return ok[Math.floor(random() * ok.length)];
+// ───────── おしくらべ ─────────
+const MEMORY = .7;       // たたいた いきおいが のこる 時間（秒）
+const LIMIT = 20;        // ふたりの ときの せいげん時間（秒）。すぎたら おしている ほうの かち
+
+// level：あいての 強さ（null なら ふたりで あそぶ）。x：-1=じぶん（ひだり）が おしだされた、1=あいてを おしだした
+export function newMatch(level, phase = 0) {
+  return {level, phase, t: 0, x: 0, power: [0, 0], winner: null};
+}
+export function tap(m, side) { if (m.winner === null) m.power[side] += 1 / MEMORY; }
+
+// 1秒に r かい たたいた ときの おす 力。はやく たたくほど 強いが、のびは だんだん 小さく なる
+const pushOf = r => .42 * r / (r + 3);
+// コンピューターの おす 力。4秒すぎると つかれて くる
+function rivalPush(m) {
+  const base = Math.max(.02, .23 - .045 * Math.max(0, m.t - 4));
+  return Math.max(0, m.level * (base + .07 * Math.sin(m.t * 2.2 + m.phase)));
+}
+export const isTired = m => m.level !== null && m.t > 6;
+
+// dt 秒 すすめる
+export function step(m, dt) {
+  if (m.winner !== null) return m;
+  m.t += dt;
+  const fade = Math.exp(-dt / MEMORY);
+  m.power = m.power.map(p => p * fade);
+  const v = m.level === null
+    ? .07 * (m.power[0] - m.power[1]) * (1 + m.t / 8)
+    : (pushOf(m.power[0]) - rivalPush(m)) * (1 + Math.max(0, m.t - 10) / 5);  // ながびいたら はやく 決める
+  m.x = Math.max(-1, Math.min(1, m.x + v * dt));
+  if (Math.abs(m.x) === 1 || (m.level === null && m.t >= LIMIT && m.x !== 0)) m.winner = m.x > 0 ? 0 : 1;
+  return m;
 }

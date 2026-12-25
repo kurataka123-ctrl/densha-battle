@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {makeTrain, checkJAN, randomJAN, randomTeamJANs, findJANs, TRAINS, GEN_VER, NEW_CARS} from '../../js/trains.js';
 import {judge, damage, replay, teamProblem, cpuPick, makeTeam, canPick} from '../../js/battle.js';
-import {easyTrain, easyTeam, easyCpuJANs, easyCpuPick, validEasyJANs} from '../../js/easy-rules.js';
+import {easyTrain, easyRivals, validEasyJANs, newMatch, tap, step, EASY_LEVELS} from '../../js/easy-rules.js';
 import {commitHash, randomSalt} from '../../js/commit.js';
 
 const fixture = JSON.parse(fs.readFileSync(new URL('../fixtures/trains-v4.json', import.meta.url), 'utf8'));
@@ -223,17 +223,6 @@ test('コミット：同じ 入力なら 同じ ハッシュ、ちがえば ち�
 });
 
 // ───────── かんたんモード ─────────
-test('かんたん：同じ コードは 同じ くるま、チームの 手は かならず 3しゅるい', () => {
-  for (let i = 0; i < 2000; i++) {
-    const jans = [randomJAN(), randomJAN(), randomJAN()];
-    const team = easyTeam(jans);
-    assert.deepEqual(team.map(t => t.hand).sort(), [0, 1, 2]);
-    team.forEach((t, k) => assert.equal(t.name, easyTrain(jans[k]).name));
-    // あとから ふえても、さきに いる くるまの 手は かわらない
-    assert.deepEqual(easyTeam(jans.slice(0, 2)), team.slice(0, 2));
-  }
-});
-
 test('かんたん：くるまが でやすく、キャンピングカーも でる', () => {
   const n = 20000, count = {};
   let cars = 0;
@@ -243,15 +232,41 @@ test('かんたん：くるまが でやすく、キャンピングカーも で
   assert.equal(Object.keys(count).length, 15);
 });
 
-test('かんたん：コンピューターは かさならない くるまで、おやすみの くるまを ださない', () => {
+test('かんたん：あいての くるまは かさならず、さいごは しんかんせん', () => {
   for (let i = 0; i < 300; i++) {
-    const mine = [randomJAN(), randomJAN(), randomJAN()];
-    const names = easyCpuJANs(mine).map(j => easyTrain(j).name);
-    assert.equal(new Set(names).size, 3);
-    assert.ok(!mine.some(j => names.includes(easyTrain(j).name)));
+    const mine = [0, 1, 2].map(() => easyTrain(randomJAN()).name);
+    const rivals = easyRivals(mine);
+    assert.equal(new Set(rivals.map(t => t.name)).size, 3);
+    assert.ok(!rivals.some(t => mine.includes(t.name)));
+    assert.deepEqual(rivals.map(t => t.sh === 'bullet'), [false, false, true]);
   }
-  for (const rest of [0, 1, 2]) for (const r of [0, .3, .5, .99]) assert.notEqual(easyCpuPick(rest, () => r), rest);
-  assert.deepEqual([0, .4, .99].map(r => easyCpuPick(null, () => r)), [0, 1, 2]);
+});
+
+// 1秒に rates かいずつ たたいて、さいごまで すすめる
+function push(level, rates, phase = 0) {
+  const m = newMatch(level, phase), next = rates.map(r => 1 / r);
+  while (m.winner === null && m.t < 60) {
+    rates.forEach((r, k) => { while (m.t >= next[k]) { tap(m, k); next[k] += 1 / r; } });
+    step(m, 1 / 60);
+  }
+  return m;
+}
+test('おしくらべ：1秒に 2かい たたけば かならず かてる。たたかなければ まける', () => {
+  for (const level of EASY_LEVELS) for (let phase = 0; phase < 6.3; phase += .3) {
+    for (const rate of [2, 4, 8]) {
+      const m = push(level, [rate], phase);
+      assert.equal(m.winner, 0, `${level} ${rate}`);
+      assert.ok(m.t > 5 && m.t < 18, `${level} ${rate}: ${m.t}びょう`);
+    }
+    assert.equal(push(level, [1e-9], phase).winner, 1);
+  }
+});
+
+test('おしくらべ：ふたりなら はやく たたいた ほうの かち。左右で ふこうへいに ならない', () => {
+  assert.equal(push(null, [6, 4]).winner, 0);
+  assert.equal(push(null, [4, 6]).winner, 1);
+  assert.ok(Math.abs(push(null, [6, 4]).t - push(null, [4, 6]).t) < .5);
+  assert.ok(push(null, [5, 5.2]).t <= 20.1); // ほぼ 同じでも 20秒で 決まる
 });
 
 test('かんたん：こわれた ほぞんデータは つかわない', () => {

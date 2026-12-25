@@ -289,18 +289,30 @@
       <button class="btn sub" type="button" data-act="ezFill">🎲 おまかせ</button>
     </div>
     <input id="ezPhoto" type="file" accept="image/*" capture="environment" class="hide">
-    <button class="btn huge red ezPulse hide" type="button" data-act="ezFight" id="ezFight">✊✌️✋ しょうぶ！</button>
-    <button class="btn sub hide" type="button" data-act="ezReset" id="ezReset">🔄 あつめなおす</button>
+    <button class="btn huge red ezPulse hide" type="button" data-act="ezSolo" id="ezSolo">💥 しょうぶ！</button>
+    <div class="ezTools hide" id="ezMore">
+      <button class="btn sub" type="button" data-act="ezDuo">👫 ふたりで</button>
+      <button class="btn sub" type="button" data-act="ezReset">🔄 あつめなおす</button>
+    </div>
   </div>
-  <div class="ezWrap hide" id="ezBattle">
-    <div class="ezSide op"><span role="img" aria-label="あいて">🤖</span><span class="ezStars" id="ezOppStars"></span><button class="iconbtn" type="button" data-act="ezQuit" aria-label="おわる">🏠</button></div>
-    <div class="ezOpp" id="ezOpp"></div>
-    <p class="ezAsk">👇 どれで しょうぶ する？<small id="ezHint" class="hide">💤 の くるまは つぎ でて こないよ</small></p>
+  <div class="ezWrap hide" id="ezChoose">
+    <div class="ezHead">
+      <button class="iconbtn" type="button" data-act="ezBack" aria-label="もどる">◀</button>
+      <h2>👇 どれで いく？</h2>
+      <span class="ezGap"></span>
+    </div>
+    <div class="ezRival" id="ezRival"></div>
     <div class="ezMine" id="ezMine"></div>
-    <div class="ezSide me"><span role="img" aria-label="じぶん">😀</span><span class="ezStars" id="ezMyStars"></span><span></span></div>
   </div>
-  <div class="arena hide" id="ezArena" aria-live="polite"></div>
+  <div class="ezPush hide" id="ezPush">
+    <svg class="tCloud" viewBox="0 0 200 90" aria-hidden="true"><use href="#tCloudShape"/></svg><svg class="tCloud" viewBox="0 0 200 90" aria-hidden="true"><use href="#tCloudShape"/></svg>
+    <div class="ezGauge" aria-hidden="true"><i></i><span>😀</span><span id="ezFace1">🤖</span></div>
+    <div class="aCall" id="ezCall" aria-live="polite"></div>
+    <div class="ezRoad" aria-hidden="true"><div class="ezCar c0" id="ezCar0"></div><div class="ezCar c1" id="ezCar1"></div></div>
+    <div class="ezPads" aria-hidden="true"><b class="p0">👆</b><b class="p1">👆</b></div>
+  </div>
 </section>
+<div class="ezShield hide" id="ezShield"></div>
 
 <!-- ===== カメラ ===== -->
 <div id="scanLayer" class="layer hide" role="dialog" aria-label="バーコードを よみとる">
