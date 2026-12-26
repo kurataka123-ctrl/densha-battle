@@ -31,7 +31,7 @@ export function unlock() {
     else kickBgm();
   } catch (e) {}
 }
-const kickBgm = () => { if (bgmOn && BGM.want && !BGM.src && !BGM.pending) BGM.start(); };
+const kickBgm = () => { if (bgmOn && BGM.want && !BGM.src && !BGM.pending && Date.now() >= BGM.next) BGM.start(); };
 
 // ───────── こうかおんの ぶひん ─────────
 let noiseBuf = null;
@@ -141,6 +141,20 @@ export const SE = {
   heal: () => play(() => { tone(0, 960, .32, {type: 'square', vol: .035}); tone(.34, 770, .32, {type: 'square', vol: .035}); }),
   // パトカー：ウー
   siren: () => play(() => { tone(0, 600, .7, {type: 'sawtooth', vol: .03, f2: 1100}); }),
+  // れんしょう：つづけて かつほど 高い 音に なる（n：なんかいめ）
+  combo: (n = 1) => play(() => {
+    const f = 523 * 2 ** ([0, 2, 4, 7, 9, 12][Math.min(n, 6) - 1] / 12);
+    tone(0, 170, .22, {type: 'sine', vol: .32, f2: 45}); hiss(0, .22, {vol: .28, type: 'lowpass', f: 1800, f2: 300});
+    bell(.03, f, .3, .1); bell(.11, f * 1.5, .45, .09);
+  }),
+  // フィーバーで つぎつぎ ふきとばす
+  blast: (n = 0) => play(() => { tone(0, 190, .16, {type: 'sine', vol: .26, f2: 50}); bell(0, 784 * 2 ** ([0, 4, 7, 12][n % 4] / 12), .22, .08); }),
+  // フィーバー：かけあがる ファンファーレ
+  fever: () => play(() => { [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(i * .07, f, i === 5 ? .5 : .12, {vol: .055})); hiss(0, 1, {vol: .16, f: 500, f2: 6000, attack: .1}); }),
+  // ひっさつわざ：しんかんせんが 走りぬける
+  special: () => play(() => { horn(0, .5, .06); hiss(.1, 1, {vol: .3, f: 300, f2: 3500, attack: .3}); for (let i = 0; i < 6; i++) clack(.2 + i * .13, .22); }),
+  // 花火：ヒュー、ドン、パラパラ
+  firework: (at = 0) => play(() => { tone(at, 700, .4, {type: 'sine', vol: .05, f2: 1700}); tone(at + .42, 120, .5, {type: 'sine', vol: .32, f2: 40}); hiss(at + .42, .5, {vol: .2, type: 'lowpass', f: 1600}); for (let i = 0; i < 5; i++) hiss(at + .7 + i * .07, .05, {vol: .1, type: 'highpass', f: 4000}); }),
   // あいてが へやに はいった：ドアの ピンポーン
   join: () => play(() => { bell(0, 659, .5); bell(.35, 523, .8); }),
 };
@@ -150,7 +164,7 @@ export const SE = {
 export const BGM_TRACKS = {menu: 'audio/bgm-menu.mp3', battle: 'audio/bgm-battle.mp3'};
 const BGM_VOL = 0.1;   // 2026-12-10 実機で大きすぎた ため 0.35 → 0.1
 const BGM = {
-  want: '', pending: '', src: null, gain: null, cur: '', bufs: {}, loading: {}, missing: {}, token: 0, retry: 0,
+  want: '', vol: BGM_VOL, pending: '', since: 0, next: 0, src: null, gain: null, cur: '', bufs: {}, loading: {}, missing: {}, token: 0, retry: 0,
   async load(name) {
     if (this.bufs[name]) return this.bufs[name];
     if (!this.loading[name]) {
@@ -160,14 +174,13 @@ const BGM = {
         if (!r.ok) throw new Error('nofile');
         const data = await r.arrayBuffer();
         // Safari の ふるい ものは Promise を かえさない ので コールバックも つかう
-        const buf = await new Promise((ok, ng) => { const p = ctx().decodeAudioData(data, ok, ng); if (p && p.catch) p.catch(ng); });
-        // メモリを へらす ため、いま つかう 曲だけ のこす
-        for (const k of Object.keys(this.bufs)) if (k !== name) delete this.bufs[k];
+        // 音が とめられて いる あいだに よみこむと、へんじが こない ことが あるので、8秒で あきらめて やりなおす
+        const buf = await new Promise((ok, ng) => { setTimeout(() => ng(new Error('decode')), 8000); const p = ctx().decodeAudioData(data, ok, ng); if (p && p.catch) p.catch(ng); });
         this.bufs[name] = buf;
         return buf;
       })().catch(e => {
-        // つうしんの しっぱいなら、すこし まって もういちど（3かいまで）
-        if (this.missing[name]) onAvail(); else if (this.retry++ < 3) setTimeout(kickBgm, 2000);
+        // つうしんの しっぱいなら、すこし まって もういちど（みはりの watchBgm が やりなおす。だんだん あいだを あける）
+        if (this.missing[name]) onAvail(); else this.next = Date.now() + 2000 * ++this.retry;
         throw e;
       }).finally(() => { delete this.loading[name]; });
     }
@@ -179,7 +192,7 @@ const BGM = {
     if (this.src && this.cur === name) return;
     const token = ++this.token;
     let buf;
-    this.pending = name;
+    this.pending = name; this.since = Date.now();
     try { buf = await this.load(name); } catch (e) { return; } finally { if (this.pending === name) this.pending = ''; }
     if (token !== this.token || this.want !== name || !bgmOn || ac.state !== 'running') return;
     this.stop(.6);
@@ -187,7 +200,7 @@ const BGM = {
     s.buffer = buf; s.loop = true;
     const t = ac.currentTime;
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(BGM_VOL, t + .8);
+    g.gain.exponentialRampToValueAtTime(this.vol, t + .8);
     s.connect(g).connect(ac.destination);
     s.start(t);
     this.src = s; this.gain = g; this.cur = name;
@@ -211,14 +224,40 @@ export function setBgm(v) {
   try { localStorage.setItem(BGM_KEY, bgmOn ? '1' : '0'); } catch (e) {}
   if (bgmOn) { unlock(); BGM.start(); } else { BGM.token++; BGM.stop(); }
 }
-// 画面に あわせて 曲を きりかえる（'menu' / 'battle' / ''=とめる）
-export function bgm(name) {
+// 画面に あわせて 曲を きりかえる（'menu' / 'battle' / ''=とめる）。k：いつもの なんばいの 大きさで ならすか
+export function bgm(name, k = 1) {
+  BGM.vol = BGM_VOL * k;
+  if (BGM.gain) { BGM.gain.gain.cancelScheduledValues(ac.currentTime); BGM.gain.gain.setTargetAtTime(BGM.vol, ac.currentTime, .3); }
   if (BGM.want === name) return;
   BGM.want = name;
   BGM.token++;
   if (!name) { BGM.stop(); return; }
   if (BGM.cur !== name) { BGM.stop(.6); if (bgmOn) BGM.start(); }
 }
+// さきに よみこんで おく。あそびが はじまってから よみこむと、しばらく 曲が ながれない
+export function preloadBgm() {
+  (async () => { for (const k of Object.keys(BGM_TRACKS)) if (!BGM.missing[k]) await BGM.load(k); })().catch(() => {});
+}
+// 曲の はやさ（フィーバーの あいだだけ すこし はやく する）
+export function bgmRate(r) { if (BGM.src) try { BGM.src.playbackRate.setTargetAtTime(r, ac.currentTime, .1); } catch (e) {} }
+
+// BGM の みはり：ながれて いる はずなのに とまって いたら、ならしなおす
+// （スマホでは、よみあげや つうちで 音が とめられたり、よみこみの へんじが こなかったり する ことが ある）
+let lastTime = -1, stuck = 0;
+function watchBgm() {
+  if (!ac || !bgmOn || !BGM.want || document.visibilityState === 'hidden') { stuck = 0; return; }
+  try {
+    if (ac.state !== 'running') { ac.resume().then(kickBgm).catch(() => {}); return; }
+    // うごいて いる ことに なって いるのに、音の 時計が すすまない
+    stuck = ac.currentTime === lastTime ? stuck + 1 : 0;
+    lastTime = ac.currentTime;
+    if (stuck >= 2) { stuck = 0; ac.suspend().then(() => ac.resume()).then(kickBgm).catch(() => {}); return; }
+    if (BGM.pending && Date.now() - BGM.since > 20000) { delete BGM.loading[BGM.pending]; BGM.pending = ''; }
+    kickBgm();
+  } catch (e) {}
+}
+setInterval(watchBgm, 1500);
+
 // かったとき・まけたときの 音が きこえる ように、BGM を すこし 小さく する
 export function duck(sec = 2.2) {
   if (!BGM.gain) return;
@@ -226,9 +265,9 @@ export function duck(sec = 2.2) {
   try {
     g.cancelScheduledValues(t);
     g.setValueAtTime(Math.max(g.value, 0.0001), t);
-    g.linearRampToValueAtTime(BGM_VOL * .25, t + .15);
-    g.setValueAtTime(BGM_VOL * .25, t + sec);
-    g.linearRampToValueAtTime(BGM_VOL, t + sec + 1);
+    g.linearRampToValueAtTime(BGM.vol * .25, t + .15);
+    g.setValueAtTime(BGM.vol * .25, t + sec);
+    g.linearRampToValueAtTime(BGM.vol, t + sec + 1);
   } catch (e) {}
 }
 // BGM が つかえるか（ファイルが あるか）を しらせる
@@ -254,4 +293,4 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // テスト用：BGM の ようす
-export const bgmState = () => ({want: BGM.want, cur: BGM.cur, playing: !!BGM.src, missing: {...BGM.missing}, on: bgmOn});
+export const bgmState = () => ({want: BGM.want, cur: BGM.cur, playing: !!BGM.src, vol: BGM.vol, state: ac ? ac.state : 'none', loaded: Object.keys(BGM.bufs), missing: {...BGM.missing}, on: bgmOn});

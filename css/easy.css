@@ -49,6 +49,15 @@
 .dHand::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: calc((1 - var(--c, 1)) * 100%); background: #0b142478; }
 .dPad:not(.on) .dHand { border-color: #ffffff70; }
 .dTop { position: absolute; top: calc(2 * var(--h) + var(--t)); left: calc(30 * var(--h) + var(--l)); right: calc(30 * var(--h) + var(--r)); display: flex; align-items: center; justify-content: space-between; gap: calc(2 * var(--h)); }
+/* ひっさつわざの ボタン：手の ボタンの となり、道の した */
+.dSp { appearance: none; position: absolute; bottom: calc(2.5 * var(--h) + var(--b)); left: calc(30 * var(--h) + var(--l)); width: calc(30 * var(--h)); height: calc(18 * var(--h)); padding: 0; border: calc(1 * var(--h)) solid #ffffff90; border-radius: calc(9 * var(--h)); background: #14213ab0; color: #fff; line-height: 1; cursor: pointer; touch-action: none; }
+.dSp.p1 { left: auto; right: calc(30 * var(--h) + var(--r)); }
+.dSp b { display: block; font-size: calc(9 * var(--h)); opacity: .45; } .dSp.p0 b { transform: scaleX(-1); }
+.dSp span { display: block; margin-top: calc(-.5 * var(--h)); font-size: calc(5 * var(--h)); }
+.dSp i, .ezFever i { font-style: normal; color: #ffffff48; } .dSp i.on, .ezFever i.on { color: var(--y); text-shadow: 0 0 2px #14213a; }
+.dSp.on { background: #ff8a00; border-color: #fff; } .dSp.on b { opacity: 1; }
+.dSp.go { animation: dGlow .5s ease-in-out infinite alternate; }
+@keyframes dGlow { to { box-shadow: 0 0 0 calc(1.2 * var(--h)) var(--y); transform: scale(1.05); } }
 .dLeft { flex: 1 1 0; display: flex; gap: calc(1 * var(--h)); } .dLeft.p1 { flex-direction: row-reverse; }
 .dLeft span { position: relative; width: calc(24 * var(--h)); max-width: 32%; background: #ffffffd9; border-radius: calc(2.5 * var(--h)); border: calc(.8 * var(--h)) solid var(--p1); }
 .dLeft.p1 span { border-color: var(--p2); }
@@ -80,6 +89,9 @@
 .ezRace .aCall { position: absolute; left: 0; right: 0; top: 13%; min-height: 0; font-size: clamp(30px, 10vw, 60px); text-align: center; color: #fff; text-shadow: 0 0 6px #14213a, 0 4px 0 #14213a; pointer-events: none; }
 .ezRace .aCall.res.win { color: var(--y); }
 .ezRace .aCall.skill { font-size: clamp(26px, 8vw, 54px); white-space: nowrap; }
+/* フィーバーまでの 星：手の ボタンの すぐ うえ、左はし */
+.ezFever { position: absolute; left: max(10px, env(safe-area-inset-left)); bottom: calc(100% + 10px); padding: 3px 10px 5px; border-radius: 16px; background: #14213ab0; font-size: clamp(20px, 6.4vw, 30px); line-height: 1.1; pointer-events: none; }
+.ezFever.hot { background: linear-gradient(90deg, #ff8a00 calc(var(--f) * 100%), #14213ab0 0); } .ezFever.hot i { color: #fff3b0; }
 /* こうかの ボタン：手の ボタンの すぐ うえ、右はし */
 .ezStock { appearance: none; position: absolute; right: max(10px, env(safe-area-inset-right)); bottom: calc(100% + 6px); width: clamp(72px, 21vw, 104px); aspect-ratio: 1; padding: 0 0 12px; border-radius: 50%; border: 4px solid #ffffff90; background: #14213ab0; font-size: clamp(34px, 10vw, 50px); line-height: 1; cursor: pointer; touch-action: none; }
 .ezStock b { opacity: .45; } .ezStock.on b { opacity: 1; }

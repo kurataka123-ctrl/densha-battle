@@ -5,10 +5,11 @@
 import {
   EASY_SIZE, SKILLS, easyTrain, randomEasyJAN, validEasyJANs,
   newRace, skillOf, useSkill, COURSES, answer, drive, winningHand, newDuel, sendHand, canSend, sendSec, runDuel,
+  canSpecial, useSpecial, SPECIAL_NEED, FEVER_NEED, FEVER_SEC,
 } from './easy-rules.js';
 import {trainSVG} from './art.js';
 import {RaceView, DuelView} from './easy-view.js';
-import {SE, isMuted, setMuted, bgm, duck} from './sound.js';
+import {SE, isMuted, setMuted, bgm, bgmRate, preloadBgm, duck} from './sound.js';
 import {decodeFile} from './scanner.js';
 
 const KEY = 'densha-easy-team', BEST_KEY = 'densha-easy-best';
@@ -18,7 +19,7 @@ const $ = id => document.getElementById(id);
 const SHIELD = 900;
 
 // pick：えらんだ くるまの 番号。course・race：レースの コースと いまの ようす。duel：ふたりで あそぶ ときの ようす
-const E = {jans: load(), course: 'normal', pick: 0, race: null, duel: null, calls: 0, told: false, phase: 'collect', filling: false, tids: [], raf: 0};
+const E = {jans: load(), course: 'normal', pick: 0, race: null, duel: null, calls: 0, hold: 0, told: false, toldSp: false, played: false, phase: 'collect', filling: false, tids: [], raf: 0};
 export const easyState = E; // テスト用
 
 function load() {
@@ -30,7 +31,7 @@ function load() {
 function save() { try { localStorage.setItem(KEY, JSON.stringify(E.jans)); } catch (e) {} }
 
 function later(fn, ms) { E.tids.push(setTimeout(fn, ms)); }
-function stopAll() { E.tids.forEach(clearTimeout); E.tids = []; cancelAnimationFrame(E.raf); }
+function stopAll() { bgmRate(1); E.tids.forEach(clearTimeout); E.tids = []; cancelAnimationFrame(E.raf); }
 function shield() {
   $('ezShield').classList.remove('hide');
   later(() => $('ezShield').classList.add('hide'), SHIELD);
@@ -139,6 +140,7 @@ async function readPhoto(e) {
 // つかった ときの ことば。バリアと「あいこも かち」は、おすと みじかい ダッシュに なる
 const SKILL_CALL = {turbo: 'スーパーダッシュ！', guard: 'バリアダッシュ！', siren: 'どいてー！', heal: 'げんきダッシュ！', link: 'れんけつ！'};
 const SKILL_SE = {turbo: SE.start, guard: SE.guard, siren: SE.siren, heal: SE.heal, link: SE.rare};
+const HIT_STOP = 75;       // かった しゅんかんに とめる 時間（ミリ秒）。タイムも とまる
 const HANDS_OPEN = 1700;   // ドン！の あと、手の ボタンが でて レースが はじまるまで（ミリ秒）
 const bestTimes = () => { try { return JSON.parse(localStorage.getItem(BEST_KEY)) || {}; } catch (e) { return {}; } };
 const sec = t => t.toFixed(1);
@@ -161,9 +163,9 @@ function startRace() {
   hush();
   const car = team()[E.pick];
   const m = E.race = newRace(E.course, skillOf(car));
-  E.phase = 'ready';
+  E.phase = 'ready'; E.hold = 0;
   show('ezRace');
-  view.start(car);
+  view.start(car, m.c.scenes);
   bgm('battle');
   drawRace(performance.now());
   glow(-1);
@@ -177,8 +179,8 @@ function startRace() {
     E.phase = 'race';
     let last = performance.now();
     const frame = now => {
-      // うらに まわって いた あいだは すすめない
-      drive(m, Math.min(.05, Math.max(0, now - last) / 1000));
+      // うらに まわって いた あいだと、あいてに あたった しゅんかん（HIT_STOP）は すすめない
+      if (now >= E.hold) drive(m, Math.min(.05, Math.max(0, now - last) / 1000));
       last = now;
       raceEvents(now);
       drawRace(now);
@@ -195,6 +197,11 @@ function drawRace(now) {
   view.draw(m, now);
   $('ezTime').textContent = `⏱ ${sec(m.done || m.t)}`;
   $('ezBar').style.setProperty('--z', Math.min(1, m.z / m.c.length));
+  // フィーバーまでの 星。フィーバーの あいだは のこり時間の ぼうに なる
+  const f = $('ezFever'), hot = m.fever > 0;
+  f.classList.toggle('hot', hot);
+  if (hot) f.style.setProperty('--f', m.fever / FEVER_SEC);
+  if (+f.dataset.n !== m.streak) { f.dataset.n = m.streak; [...f.children].forEach((s, i) => s.classList.toggle('on', i < m.streak)); }
   // こうかの ボタン：えと ためた かず、したに つぎまでの めもり
   const key = [m.skill, m.stock, m.charge, m.c.need].join(), b = $('ezStock');
   if (b.dataset.key === key) return;
@@ -218,12 +225,23 @@ function glow(hand) { document.querySelectorAll('#ezHands .ezHand').forEach((c, 
 // けいさんの できごとを、え・音・みじかい ことばに する
 function raceEvents(now) {
   const m = E.race;
-  for (const {type, foe} of m.events.splice(0)) {
+  for (const {type, foe, streak} of m.events.splice(0)) {
     const side = foe && foe.lane ? foe.lane : m.beaten % 2 ? 1 : -1;
     if (type === 'win') {
       view.fly(foe, side, now);
-      SE.hit(); SE.dash();
-      raceCall('⭕ ダッシュ！', 'res win');
+      E.hold = now + HIT_STOP;
+      SE.combo(streak); SE.dash();
+      raceCall(streak > 1 ? `🔥 ${streak}れんしょう！` : '⭕ ダッシュ！', 'res win skill');
+    } else if (type === 'fever') {
+      SE.fever(); SE.boost(); bgmRate(1.12);
+      view.flash(now);
+      raceCall('🌟 フィーバー！', 'res win');
+      say('フィーバー！');
+    } else if (type === 'blast') {
+      view.fly(foe, foe.lane || (m.beaten % 2 ? 1 : -1), now, 'blast');
+      SE.blast(m.beaten);
+    } else if (type === 'feverEnd') {
+      bgmRate(1);
     } else if (type === 'stock') {
       // さいしょの 1こだけ、おしかたを こえで おしえる
       SE.get();
@@ -240,7 +258,7 @@ function raceEvents(now) {
       view.flash(now);
       raceCall('💚 あいこで かち！', 'res win skill');
     } else if (type === 'siren') {
-      view.fly(foe, side, now, true);
+      view.fly(foe, side, now, 'pass');
       SE.dash();
     } else if (type === 'tie') {
       SE.pon();
@@ -251,7 +269,7 @@ function raceEvents(now) {
       view.flash(now);
       raceCall('🛡️ まもった！', 'res win');
     } else if (type === 'miss') {
-      view.fly(foe, side, now, true);
+      view.fly(foe, side, now, 'pass');
       SE.bad();
       raceCall('💫', 'res tie');
     } else finishRace();
@@ -275,7 +293,8 @@ function finishRace() {
   if (record) { best[E.course] = m.done; try { localStorage.setItem(BEST_KEY, JSON.stringify(best)); } catch (e) {} }
   E.phase = 'goal';
   raceCall('🏁 ゴール！', 'pon');
-  duck(); SE.win(); ui.confetti();
+  bgmRate(1); view.goalParty(performance.now());
+  duck(); SE.win(); SE.firework(.5); SE.firework(1.2); ui.confetti();
   later(() => {
     stopAll();
     E.phase = 'over';
@@ -287,7 +306,7 @@ function finishRace() {
       {label: '🚗 くるま・コースを かえる', act: showCourse},
       {label: '🎮 ほかの あそび', cls: 'sub', act: showCollect},
     ]);
-  }, 1900);
+  }, 2600);
 }
 
 // ───────── くるまを えらぶ ─────────
@@ -315,12 +334,15 @@ const SIDE = [{mark: '🟥', name: 'あか'}, {mark: '🟦', name: 'あお'}];
 // つかう くるまの じゅんばん。あかと あおで ちがう くるまから はじめる
 const duelCars = side => { const c = team(); return side ? [c[1], c[2], c[0]] : c; };
 
+// スマホを つくえに おいて、りょうはしを 手で おおう ので、BGM を 大きめに する
+const DUEL_BGM = 2;
+
 function showDuel() {
   stopAll();
   E.phase = 'duelReady';
-  E.duel = newDuel();
+  E.duel = newDuel(); E.played = false;
   show('ezDuel');
-  bgm('battle');
+  bgm('battle', DUEL_BGM);
   duelView.start([duelCars(0), duelCars(1)]);
   drawDuel(performance.now());
   later(() => drawDuel(performance.now()), 200);   // えの よみこみが おわったころに もういちど かく
@@ -340,7 +362,8 @@ function startDuel() {
   const m = E.duel = newDuel();
   E.phase = 'ready';
   duelMenu('');
-  duelView.start([duelCars(0), duelCars(1)]);
+  duelView.start([duelCars(0), duelCars(1)], E.played);   // 2かいめ からは、けしきを かえる
+  E.played = true;
   duelCall('よーい…');
   SE.ken();
   let last = performance.now();
@@ -364,6 +387,11 @@ function drawDuel(now) {
     const on = E.phase === 'duel' && canSend(m, side), pad = $('ezPad' + side);
     pad.style.setProperty('--c', on ? 1 : Math.min(.92, 1 - m.wait[side] / sendSec(m, side)));
     pad.classList.toggle('on', on);
+    // ひっさつわざ：かった かずだけ 星が ともり、つかえる とき 光る
+    const sp = $('ezSp' + side), n = m.power[side];
+    sp.classList.toggle('on', n >= SPECIAL_NEED);
+    sp.classList.toggle('go', E.phase === 'duel' && canSpecial(m, side));
+    if (+sp.dataset.n !== n) { sp.dataset.n = n; sp.querySelectorAll('i').forEach((s, i) => s.classList.toggle('on', i < n)); }
     const left = $('ezLeft' + side), key = m.cars[side] + E.jans.join();
     if (left.dataset.key === key) continue;
     left.dataset.key = key;
@@ -376,12 +404,18 @@ function duelEvents(now) {
   for (const {type, side, out} of m.events.splice(0)) {
     if (type === 'send') SE.pick();
     else if (type === 'clash') SE.jan();
-    else if (type === 'win') { duelView.drop(out, now); SE.hitWin(); SE.hit(); }
+    else if (type === 'win') { duelView.drop(out, now, side); SE.combo(m.power[side]); }
     else if (type === 'tie') { duelView.drop(out, now); SE.pon(); duelCall('あいこ！', 'res tie'); }
-    else if (type === 'go') { duelCall('ドン！', 'res pon'); SE.start(); }
+    else if (type === 'ready') {
+      SE.get();
+      if (!E.toldSp) { E.toldSp = true; say(`${SIDE[side].name}、ひっさつわざが つかえるよ`); }
+    } else if (type === 'special') {
+      duelView.special(side, out, now);
+      SE.special(); duelCall('🚄 ひっさつ！', 'res win');
+    } else if (type === 'go') { duelCall('ドン！', 'res pon'); SE.start(); }
     else if (type === 'hit') {
-      duelView.crash(side, EASY_SIZE - m.cars[side] - 1, now);
-      SE.hit(); SE.ko();
+      duelView.crash(side, EASY_SIZE - m.cars[side] - 1, now, m.winner !== null);
+      SE.hit(); SE.blast(); SE.ko();
       duelCall('どーん！', 'res win');
       if (m.winner !== null) finishDuel();
       else { later(() => duelCall('こうたい！', 'res'), 1100); say(`${SIDE[side].name}、こうたい！`); }
@@ -392,22 +426,24 @@ function duelEvents(now) {
 function finishDuel() {
   const w = SIDE[E.duel.winner];
   E.phase = 'goal';
-  duck(); SE.win(); ui.confetti();
+  duck(3.4);
+  for (const at of [.9, 1.5, 2.1, 2.7]) SE.firework(at);
+  later(() => { SE.win(); ui.confetti(); duelCall(`${w.mark} かち！`, 'pon'); }, 1300);
   later(() => {
-    stopAll();
     E.phase = 'over';
     duelCall('');
     shield();
     say(`${w.name}の かち！`);
     duelMenu(`<p class="result win">${w.mark} ${w.name}の かち！ 🏆</p>`, [['ezDuelGo', '🔁 もういっかい', 'go huge'], ['ezBack', '🎮 ほかの あそび', 'sub']]);
-  }, 1900);
+  }, 3600);
 }
 
 function onDuel(e) {
-  const b = e.target.closest('.dHand');
+  const b = e.target.closest('.dHand, .dSp');
   if (!b) return;
   e.preventDefault();
   if (E.phase !== 'duel') return;
+  if (b.dataset.sp) { if (!useSpecial(E.duel, +b.dataset.sp)) SE.tap(); return; }
   if (sendHand(E.duel, +b.parentElement.dataset.side, +b.dataset.i) && b.animate) b.animate([{transform: 'scale(.85)'}, {transform: 'none'}], 160);
 }
 
@@ -427,6 +463,7 @@ function enter() {
   syncSound();
   showCollect();
   SE.start();
+  preloadBgm();
   // iPhone は、タップした ときに いちど こえを だして おかないと、あとから よみあげできない
   say(E.jans.length === EASY_SIZE ? 'なにで あそぶ？' : 'くるまを 3だい、あつめよう');
 }

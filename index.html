@@ -306,7 +306,7 @@
     <canvas id="ezRoadView" aria-hidden="true"></canvas>
     <div class="ezHead"><button class="iconbtn" type="button" data-act="ezBack" aria-label="もどる">◀</button><div class="ezBar" id="ezBar" aria-hidden="true"><i>🚗</i><span>🏁</span></div><b class="ezTime" id="ezTime"></b></div>
     <div class="aCall" id="ezRaceCall" aria-live="polite"></div>
-    <div class="ezHands" id="ezHands"><button type="button" class="ezStock" id="ezStock"></button><button type="button" class="ezHand" data-i="0" aria-label="グー">✊</button><button type="button" class="ezHand" data-i="1" aria-label="チョキ">✌️</button><button type="button" class="ezHand" data-i="2" aria-label="パー">✋</button></div>
+    <div class="ezHands" id="ezHands"><div class="ezFever" id="ezFever" data-n="0" aria-hidden="true"><i>★</i><i>★</i><i>★</i><i>★</i><i>★</i></div><button type="button" class="ezStock" id="ezStock"></button><button type="button" class="ezHand" data-i="0" aria-label="グー">✊</button><button type="button" class="ezHand" data-i="1" aria-label="チョキ">✌️</button><button type="button" class="ezHand" data-i="2" aria-label="パー">✋</button></div>
   </div>
   <div class="ezWrap hide" id="ezChoose">
     <div class="ezHead">
@@ -321,6 +321,8 @@
       <canvas id="ezDuelView" aria-hidden="true"></canvas>
       <div class="dPad p0" id="ezPad0" data-side="0"><button type="button" class="dHand" data-i="0" aria-label="グー">✊</button><button type="button" class="dHand" data-i="1" aria-label="チョキ">✌️</button><button type="button" class="dHand" data-i="2" aria-label="パー">✋</button></div>
       <div class="dPad p1" id="ezPad1" data-side="1"><button type="button" class="dHand" data-i="0" aria-label="グー">✊</button><button type="button" class="dHand" data-i="1" aria-label="チョキ">✌️</button><button type="button" class="dHand" data-i="2" aria-label="パー">✋</button></div>
+      <button type="button" class="dSp p0" id="ezSp0" data-sp="0" data-n="0" aria-label="あかの ひっさつわざ"><b>🚄</b><span><i>★</i><i>★</i><i>★</i></span></button>
+      <button type="button" class="dSp p1" id="ezSp1" data-sp="1" data-n="0" aria-label="あおの ひっさつわざ"><b>🚄</b><span><i>★</i><i>★</i><i>★</i></span></button>
       <div class="dTop"><div class="dLeft" id="ezLeft0"></div><button class="iconbtn" type="button" data-act="ezBack" aria-label="もどる">◀</button><div class="dLeft p1" id="ezLeft1"></div></div>
       <div class="aCall" id="ezDuelCall" aria-live="polite"></div>
       <div id="ezDuelMenu"></div>

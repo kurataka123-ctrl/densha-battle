@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {makeTrain, checkJAN, randomJAN, randomTeamJANs, findJANs, TRAINS, GEN_VER, NEW_CARS} from '../../js/trains.js';
 import {judge, damage, replay, teamProblem, cpuPick, makeTeam, canPick} from '../../js/battle.js';
-import {easyTrain, validEasyJANs, newDuel, sendHand, canSend, sendSec, runDuel, SHOT_LEN, SHOT_MAX, newRace, answer, drive, winningHand, skillOf, useSkill, COURSES, SKILLS, STOCK_MAX} from '../../js/easy-rules.js';
+import {easyTrain, validEasyJANs, FEVER_NEED, FEVER_SEC, SPECIAL_NEED, canSpecial, useSpecial, newDuel, sendHand, canSend, sendSec, runDuel, SHOT_LEN, SHOT_MAX, newRace, answer, drive, winningHand, skillOf, useSkill, COURSES, SKILLS, STOCK_MAX} from '../../js/easy-rules.js';
 import {commitHash, randomSalt} from '../../js/commit.js';
 
 const fixture = JSON.parse(fs.readFileSync(new URL('../fixtures/trains-v4.json', import.meta.url), 'utf8'));
@@ -299,7 +299,7 @@ test('じゃんけん レース：こうかは きまった かずを たおす�
   // n こ ためた レース
   const stocked = (skill, n, course = 'normal') => {
     const m = newRace(course, skill);
-    for (let i = 0; i < n * m.c.need; i++) { assert.equal(m.stock, Math.floor(i / m.c.need), 'たまるまで ふえない'); answer(m, right(next(m))); }
+    for (let i = 0; i < n * m.c.need; i++) { assert.equal(m.stock, Math.floor(i / m.c.need), 'たまるまで ふえない'); m.streak = 0; answer(m, right(next(m))); }   // ここでは フィーバーに しない
     m.events.length = 0;
     return m;
   };
@@ -320,7 +320,7 @@ test('じゃんけん レース：こうかは きまった かずを たおす�
   }
   // いっぱい（3こ）の ときに つぎが たまると、1こ じどうで つかって 3この まま
   const full = stocked('turbo', STOCK_MAX);
-  for (let i = 0; i < 3; i++) answer(full, right(next(full)));
+  for (let i = 0; i < 3; i++) { full.streak = 0; answer(full, right(next(full))); }
   assert.equal(full.stock, STOCK_MAX);
   assert.ok(types(full).includes('skill'));
   // シエンタ：しっぱいを じどうで まもる。もって いる かずだけ
@@ -365,9 +365,11 @@ test('じゃんけん レース：ボタンを おさなくても こうかは �
     let used = 0, left = 0;
     for (let i = 0; i < 10; i++) {
       const {m, n} = runRace(c, s, right, 1.2);
-      used += n('skill') + n('guard') + n('heal'); left += m.stock;
+      used += n('skill') + n('guard') + n('heal');
+      // フィーバーの まま ゴールした ときは、もう いちばん はやいので のこって いても よい
+      if (n('fever') === n('feverEnd')) left += m.stock;
     }
-    assert.ok(used >= 20 && left <= 10, `${c} ${s} つかった ${used} あまり ${left}`);
+    assert.ok(used >= 10 && left <= 10, `${c} ${s} つかった ${used} あまり ${left}`);
   }
 });
 
@@ -375,7 +377,7 @@ test('じゃんけん レース：3つの 手が かたよらず、同じ 手は
   const n = [0, 0, 0];
   for (let k = 0; k < 60; k++) {
     const all = runRace('chain', 'turbo', right, .3).log.filter(e => e.foe).map(e => e.foe.hand);
-    all.forEach((h, i) => { n[h]++; assert.ok(!(i > 1 && h === all[i - 1] && h === all[i - 2])); });
+    all.forEach((h, i) => { if (h === null) return; n[h]++; assert.ok(!(i > 1 && h === all[i - 1] && h === all[i - 2])); });
   }
   const sum = n[0] + n[1] + n[2];
   n.forEach(c => assert.ok(Math.abs(c / sum - 1 / 3) < .05, n.join()));
@@ -388,6 +390,40 @@ test('じゃんけん レース：どんどん くる コースだけ、2だい 
     for (let i = 0; i < 500; i++) { drive(m, .02); max = Math.max(max, m.foes.length); }
     assert.equal(max > 1, many, c);
   }
+});
+
+test('じゃんけん レース：5かい つづけて かつと フィーバー。むてきで ふきとばし、おわると もとに もどる', () => {
+  for (const c of Object.keys(COURSES)) {
+    const m = newRace(c, 'turbo'), all = [];
+    const step = () => { drive(m, 1 / 60); all.push(...m.events.splice(0)); };
+    const beat = () => { while (!m.foes[0] || m.foes[0].y < .1) step(); answer(m, winningHand(m.foes[0].hand)); all.push(...m.events.splice(0)); };
+    for (let i = 0; i < FEVER_NEED - 1; i++) beat();
+    assert.deepEqual([m.streak, m.fever], [FEVER_NEED - 1, 0]);
+    beat();
+    assert.equal(m.fever, FEVER_SEC);
+    assert.ok(all.some(e => e.type === 'fever'));
+    // フィーバーの あいだは 手も こうかも つかわず、しっぱいも しない
+    const {time, charge, stock, beaten, z} = m;
+    let t = 0;
+    for (; m.fever > 0; t += 1 / 60) { answer(m, 0); assert.equal(useSkill(m), false); step(); }
+    assert.ok(Math.abs(t - FEVER_SEC) < .1);
+    assert.deepEqual([m.time, m.charge, m.stock, m.misses, m.streak], [time, charge, stock, 0, 0]);
+    assert.ok(m.beaten - beaten >= 8, `${m.beaten - beaten}だい`);
+    assert.ok(m.z - z > 200);
+    step();
+    assert.ok(all.some(e => e.type === 'feverEnd') && m.foes.every(f => f.hand !== null));
+  }
+});
+
+test('じゃんけん レース：しっぱいすると れんしょうは 0に もどる。あいこでは もどらない', () => {
+  const m = newRace('normal', 'turbo');
+  const next = () => { while (!m.foes[0] || m.foes[0].y < .1 || m.spin > 0) drive(m, 1 / 60); return m.foes[0].hand; };
+  answer(m, winningHand(next())); answer(m, winningHand(next()));
+  answer(m, next());
+  assert.equal(m.streak, 2);
+  const h = next();
+  answer(m, [0, 1, 2].find(x => x !== h && x !== winningHand(h)));
+  assert.equal(m.streak, 0);
 });
 
 // どんじゃんけん：T 秒 すすめて、できごとを かえす
@@ -422,6 +458,27 @@ test('どんじゃんけん：手が とどくと くるまが こうたいし�
   assert.equal(sendSec({cars: [1, 3]}, 1), sendSec({cars: [3, 3]}, 1));
 });
 
+test('どんじゃんけん：手が 3かい かつと ひっさつわざ。あいての 手だけを ぜんぶ けし、くるまは へらない', () => {
+  const m = newDuel();
+  assert.equal(useSpecial(m, 0), false);
+  m.power[0] = SPECIAL_NEED;
+  assert.equal(canSpecial(m, 0), false, 'あいての 手が ない ときは つかえない（むだに しない）');
+  m.shots = [[{hand: 0, x: .4}], [{hand: 1, x: .5}, {hand: 2, x: .2}]];
+  assert.ok(useSpecial(m, 0));
+  assert.deepEqual([m.shots[0].length, m.shots[1].length, m.power[0], m.cars], [1, 0, 0, [3, 3]]);
+  assert.equal(m.events.find(e => e.type === 'special').out.length, 2);
+  // しんかんせんが とおる あいだは、みんな とまる
+  const x = m.shots[0][0].x;
+  duelRun(m, .5);
+  assert.equal(m.shots[0][0].x, x); assert.equal(sendHand(m, 1, 0), false);
+  duelRun(m, 1);
+  assert.ok(m.shots[0][0].x > x && sendHand(m, 1, 0));
+  // かった かずだけ たまる。あいこでは たまらない
+  const w = newDuel();
+  for (const [a, b] of [[0, 1], [0, 1], [2, 2], [0, 1]]) { w.shots = [[{hand: a, x: .45}], [{hand: b, x: .45}]]; duelRun(w, .8); }
+  assert.deepEqual(w.power, [3, 0]);
+});
+
 test('どんじゃんけん：どう あそんでも かならず 決まり、左右で ふこうへいに ならない', () => {
   // smart：あいての せんとうに かつ 手を だす。どちらも まちがえないと いちばん ながびく
   const smart = (m, s) => (m.shots[1 - s][0] ? winningHand(m.shots[1 - s][0].hand) : Math.floor(Math.random() * 3)), any = () => Math.floor(Math.random() * 3);
@@ -432,7 +489,7 @@ test('どんじゃんけん：どう あそんでも かならず 決まり、�
       const m = newDuel(), order = i % 2 ? [0, 1] : [1, 0];
       let t = 0;
       for (; m.winner === null && t < 600; t += .1) duelRun(m, .1, m => {
-        for (const s of order) if (Math.random() < .08) sendHand(m, s, hand(m, s));
+        for (const s of order) { if (Math.random() < .08) sendHand(m, s, hand(m, s)); if (Math.random() < .03) useSpecial(m, s); }
         for (const shots of m.shots) {
           assert.ok(shots.length <= SHOT_MAX);
           shots.forEach((x, k) => assert.ok(!k || shots[k - 1].x - x.x > SHOT_LEN - .03, 'かさならない'));
