@@ -1,7 +1,6 @@
 // 「じゃんけん レース」の 道と くるまを canvas に かく（けいさんは easy-rules.js）
 import {HANDS} from './trains.js';
 import {frontSVG} from './art.js';
-import {isReady} from './easy-rules.js';
 
 const SKY = {field: ['#4db4f0', '#c9ecfb'], sea: ['#2f9fe6', '#bfeaf6'], night: ['#0b1640', '#3b3f86']};
 const LAND = {field: ['#7cc142', '#6fb338'], sea: ['#f0d998', '#e8ce86'], night: ['#26345c', '#222e53']};
@@ -164,8 +163,8 @@ export class RaceView {
     }
     for (let i = m.cars; i > 0; i--) this.vehicle(this.car, true, {...p, y: p.y - p.u * .24 * i, u: p.u * (1 - .12 * i)});   // れんけつ
     this.vehicle(this.car, true, p, {angle: m.spin > 0 ? Math.sin(t * 40) * .16 : 0});
-    if (isReady(m)) {   // バリア（みずいろ）と、あいこも かち（みどり）
-      g.lineWidth = 5; g.strokeStyle = m.heal ? '#5fe37a' : '#5fe3f0'; g.fillStyle = m.heal ? 'rgba(95,227,122,.25)' : 'rgba(95,227,240,.22)';
+    if (m.stock && (m.skill === 'guard' || m.skill === 'heal')) {   // バリア（みずいろ）と、あいこも かち（みどり）
+      g.lineWidth = 5; g.strokeStyle = m.skill === 'heal' ? '#5fe37a' : '#5fe3f0'; g.fillStyle = m.skill === 'heal' ? 'rgba(95,227,122,.25)' : 'rgba(95,227,240,.22)';
       g.beginPath(); g.ellipse(p.x, p.y - p.u * .45, p.u * .78, p.u * .68, 0, 0, 7); g.fill(); g.stroke();
     }
     if (m.spin > 0) { g.font = `${p.u * .5}px sans-serif`; g.textAlign = 'center'; g.fillText('💫', p.x, p.y - p.u * 1.05); }

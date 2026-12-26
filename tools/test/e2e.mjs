@@ -639,7 +639,7 @@ async function testEasy(browser) {
       await page.click('.ezCard[data-i="0"]');
       await page.waitForFunction(() => window.__densha.easy.phase === 'race', null, {timeout: 10000, polling: 30});
       assert.equal((await page.evaluate(() => window.__densha.bgmState())).cur, 'battle', 'レースの BGM');
-      assert.equal(await page.$$eval('#ezCharge i', e => e.length), course === 'chain' ? 5 : 3);
+      assert.equal(await page.$$eval('#ezStock i', e => e.length), course === 'chain' ? 5 : 3);
       const st = () => page.evaluate(() => { const r = window.__densha.easy.race; return {beaten: r.beaten, misses: r.misses, spin: r.spin, foes: r.foes.length, z: r.z, skill: r.skill}; });
       // d：0=あいこ 1=まける 2=かつ
       const press = async d => {
@@ -660,15 +660,22 @@ async function testEasy(browser) {
         await page.waitForTimeout(250);
         await page.screenshot({path: path.join(OUT, 'easy-race-win.png')});
         assert.equal((await st()).beaten, 1);
-        await press(1); await press(1);   // シエンタ・フィットは 1かい まもるので 2かい
+        await press(1);
         await page.waitForTimeout(150);
         assert.ok((await st()).spin > 0, 'しっぱいで おそく なる');
         await page.screenshot({path: path.join(OUT, 'easy-race-miss.png')});
       } else {
         for (let i = 0; i < 2; i++) await press(2);
-        assert.equal(await page.$$eval('#ezCharge i.on', e => e.length), 2, '2だいぶん たまる');
+        assert.equal(await page.$$eval('#ezStock i.on', e => e.length), 2, '2だいぶん たまる');
         for (let i = 0; i < (course === 'chain' ? 3 : 1); i++) await press(2);
         await page.waitForTimeout(150);
+        await page.screenshot({path: path.join(OUT, `easy-race-stock-${course}.png`)});
+        // ボタンを おすと 1こ つかう
+        assert.equal(await page.textContent('#ezStock em'), '1');
+        const sb = await page.$eval('#ezStock', e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+        await page.touchscreen.tap(...sb);
+        await page.waitForTimeout(150);
+        assert.equal(await page.textContent('#ezStock em'), '');
         await page.screenshot({path: path.join(OUT, `easy-race-skill-${course}.png`)});
         await press(2);
         if (course === 'chain') await page.waitForFunction(() => window.__densha.easy.race.foes.length > 1, null, {timeout: 10000, polling: 30});
@@ -720,7 +727,7 @@ async function testEasy(browser) {
     await p.screenshot({path: path.join(OUT, `easy-race-choose-${label}.png`)});
     await p.click('.ezCard[data-i="1"]');
     await p.waitForFunction(() => window.__densha.easy.phase === 'race' && window.__densha.easy.race.foes[0]?.y > .8, null, {timeout: 15000, polling: 30});
-    await checkEasyFit(p, `レース ${label}`, '#ezRace .ezHead *, .ezHand, #ezRaceCall, #ezCharge');
+    await checkEasyFit(p, `レース ${label}`, '#ezRace .ezHead *, .ezHand, #ezRaceCall, #ezStock, #ezStock em');
     await p.screenshot({path: path.join(OUT, `easy-race-${label}.png`)});
     // いちばん ながい ことばでも はみださない
     const wide = await p.evaluate(() => {

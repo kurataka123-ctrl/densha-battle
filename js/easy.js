@@ -4,7 +4,7 @@
 // ほぞんは じぶん専用の 場所だけを つかい、「あつめる」の でんしゃには さわらない。
 import {
   EASY_SIZE, EASY_LEVELS, SKILLS, easyTrain, easyRivals, randomEasyJAN, validEasyJANs,
-  newMatch, tap, step, isTired, newRace, skillOf, isReady, COURSES, answer, drive, winningHand,
+  newMatch, tap, step, isTired, newRace, skillOf, useSkill, COURSES, answer, drive, winningHand,
 } from './easy-rules.js';
 import {trainSVG} from './art.js';
 import {RaceView} from './easy-view.js';
@@ -21,7 +21,7 @@ const SHIELD = 900;
 
 // mode：'race'=じゃんけん レース 'solo'=おしくらべ 'duo'=ふたりで おしくらべ
 // picks：えらんだ くるまの 番号。wins：おしくらべで とった 星の かず。course・race：レースの コースと いまの ようす
-const E = {jans: load(), mode: 'solo', course: 'normal', race: null, calls: 0, picks: [], rivals: [], wins: 0, phase: 'collect', match: null, filling: false, tids: [], raf: 0};
+const E = {jans: load(), mode: 'solo', course: 'normal', race: null, calls: 0, told: false, picks: [], rivals: [], wins: 0, phase: 'collect', match: null, filling: false, tids: [], raf: 0};
 export const easyState = E; // テスト用
 
 function load() {
@@ -140,7 +140,8 @@ async function readPhoto(e) {
 }
 
 // ───────── じゃんけん レース ─────────
-const SKILL_CALL = {turbo: 'スーパーダッシュ！', guard: 'バリア！', siren: 'どいてー！', heal: 'あいこも かち！', link: 'れんけつ！'};
+// つかった ときの ことば。バリアと「あいこも かち」は、おすと みじかい ダッシュに なる
+const SKILL_CALL = {turbo: 'スーパーダッシュ！', guard: 'バリアダッシュ！', siren: 'どいてー！', heal: 'げんきダッシュ！', link: 'れんけつ！'};
 const SKILL_SE = {turbo: SE.start, guard: SE.guard, siren: SE.siren, heal: SE.heal, link: SE.rare};
 const HANDS_OPEN = 1700;   // ドン！の あと、手の ボタンが でて レースが はじまるまで（ミリ秒）
 const bestTimes = () => { try { return JSON.parse(localStorage.getItem(BEST_KEY)) || {}; } catch (e) { return {}; } };
@@ -198,12 +199,14 @@ function drawRace(now) {
   view.draw(m, now);
   $('ezTime').textContent = `⏱ ${sec(m.done || m.t)}`;
   $('ezBar').style.setProperty('--z', Math.min(1, m.z / m.c.length));
-  // こうかの たまりぐあい。たまって でばんを まって いる あいだは ぜんぶ 光る
-  const on = isReady(m) ? m.c.need : m.charge, key = [m.skill, m.c.need, on, isReady(m)].join();
-  if ($('ezCharge').dataset.key === key) return;
-  $('ezCharge').dataset.key = key;
-  $('ezCharge').classList.toggle('full', isReady(m));
-  $('ezCharge').innerHTML = `<b>${SKILLS[m.skill].icon}</b>` + Array.from({length: m.c.need}, (_, i) => `<i class="${i < on ? 'on' : ''}"></i>`).join('');
+  // こうかの ボタン：えと ためた かず、したに つぎまでの めもり
+  const key = [m.skill, m.stock, m.charge, m.c.need].join(), b = $('ezStock');
+  if (b.dataset.key === key) return;
+  b.dataset.key = key;
+  b.classList.toggle('on', m.stock > 0);
+  b.setAttribute('aria-label', `${SKILLS[m.skill].name} ${m.stock}こ`);
+  b.innerHTML = `<b>${SKILLS[m.skill].icon}</b><em>${m.stock || ''}</em><span>` +
+    Array.from({length: m.c.need}, (_, i) => `<i class="${i < m.charge ? 'on' : ''}"></i>`).join('') + '</span>';
 }
 
 function raceCall(text, cls = '') {
@@ -224,6 +227,12 @@ function raceEvents(now) {
       view.fly(foe, side, now);
       SE.hit(); SE.dash();
       raceCall('⭕ ダッシュ！', 'res win');
+    } else if (type === 'stock') {
+      // さいしょの 1こだけ、おしかたを こえで おしえる
+      SE.get();
+      raceCall(`${SKILLS[m.skill].icon} ゲット！`, 'res win skill');
+      $('ezStock').animate?.([{transform: 'scale(1.5)'}, {transform: 'none'}], 350);
+      if (!E.told) { E.told = true; say('みぎの まるい ボタンを おしてみて'); }
     } else if (type === 'skill') {
       SKILL_SE[m.skill]();
       raceCall(`${SKILLS[m.skill].icon} ${SKILL_CALL[m.skill]}`, 'res win skill');
@@ -250,10 +259,11 @@ function raceEvents(now) {
 }
 
 function onHand(e) {
-  const b = e.target.closest('.ezHand');
+  const b = e.target.closest('.ezHand, .ezStock');
   if (!b) return;
   e.preventDefault();
   if (E.phase !== 'race') return;
+  if (b.id === 'ezStock') { if (!useSkill(E.race)) SE.tap(); else E.told = true; return; }
   if (b.animate) b.animate([{transform: 'scale(.88)'}, {transform: 'none'}], 160);
   answer(E.race, +b.dataset.i);   // けっかは つぎの コマで raceEvents が だす
 }
