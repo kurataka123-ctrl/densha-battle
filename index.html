@@ -290,25 +290,23 @@
       <button class="btn sub" type="button" data-act="ezFill">🎲 おまかせ</button>
     </div>
     <input id="ezPhoto" type="file" accept="image/*" capture="environment" class="hide">
-    <button class="btn huge red ezPulse hide" type="button" data-act="ezRoad" id="ezPlay">✊✌️✋ じゃんけん</button>
+    <button class="btn huge red ezPulse hide" type="button" data-act="ezRace" id="ezPlay">✊✌️✋ じゃんけん</button>
     <div class="ezTools hide" id="ezMore">
       <button class="btn" type="button" data-act="ezSolo">👆 おしくらべ</button>
       <button class="btn" type="button" data-act="ezDuo">👫 ふたりで</button>
     </div>
   </div>
-  <div class="ezWrap hide" id="ezSpeed">
-    <div class="ezHead"><button class="iconbtn" type="button" data-act="ezBack" aria-label="もどる">◀</button><h2>はやさは？</h2><span class="ezGap"></span></div>
-    <button class="btn go ezBig" type="button" data-act="ezSpeed" data-speed="slow"><span>🐢</span>ゆっくり</button>
-    <button class="btn ezBig" type="button" data-act="ezSpeed" data-speed="normal"><span>🐇</span>ふつう</button>
+  <div class="ezWrap hide" id="ezCourse">
+    <div class="ezHead"><button class="iconbtn" type="button" data-act="ezBack" aria-label="もどる">◀</button><h2>どの コース？</h2><span class="ezGap"></span></div>
+    <button class="btn go ezBig" type="button" data-act="ezCourse" data-course="normal"><span>🚗</span><b>ふつう</b><small></small></button>
+    <button class="btn ezBig" type="button" data-act="ezCourse" data-course="fast"><span>🚀</span><b>はやい</b><small></small></button>
+    <button class="btn red ezBig" type="button" data-act="ezCourse" data-course="chain"><span>🚗🚙🚕</span><b>どんどん くる</b><small></small></button>
   </div>
-  <div class="ezWrap hide" id="ezRoad">
-    <div class="ezHead"><button class="iconbtn" type="button" data-act="ezBack" aria-label="もどる">◀</button><span class="ezHearts" id="ezHearts"></span><b class="ezCount" id="ezCount"></b></div>
-    <div class="ezLane" id="ezLane">
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M34 0 H66 L100 100 H0Z" fill="#565d68"/><path d="M50 0 V100" stroke="#fff" stroke-width="1.6" stroke-dasharray="9 8"/></svg>
-      <div class="ezFoe hide" id="ezFoe"></div>
-      <div class="aCall" id="ezRoadCall" aria-live="polite"></div>
-    </div>
-    <div class="ezHands" id="ezHands"></div>
+  <div class="ezRace hide" id="ezRace">
+    <canvas id="ezRoadView" aria-hidden="true"></canvas>
+    <div class="ezHead"><button class="iconbtn" type="button" data-act="ezBack" aria-label="もどる">◀</button><div class="ezBar" id="ezBar" aria-hidden="true"><i>🚗</i><span>🏁</span></div><b class="ezTime" id="ezTime"></b></div>
+    <div class="aCall" id="ezRaceCall" aria-live="polite"></div>
+    <div class="ezHands" id="ezHands"><button type="button" class="ezHand" data-i="0" aria-label="グー">✊</button><button type="button" class="ezHand" data-i="1" aria-label="チョキ">✌️</button><button type="button" class="ezHand" data-i="2" aria-label="パー">✋</button></div>
   </div>
   <div class="ezWrap hide" id="ezChoose">
     <div class="ezHead">

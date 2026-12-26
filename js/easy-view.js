@@ -1,0 +1,172 @@
+// 「じゃんけん レース」の 道と くるまを canvas に かく（けいさんは easy-rules.js）
+import {HANDS} from './trains.js';
+import {frontSVG} from './art.js';
+
+const SKY = {field: ['#4db4f0', '#c9ecfb'], sea: ['#2f9fe6', '#bfeaf6'], night: ['#0b1640', '#3b3f86']};
+const LAND = {field: ['#7cc142', '#6fb338'], sea: ['#f0d998', '#e8ce86'], night: ['#26345c', '#222e53']};
+const CAM = 6;                 // カメラの たかさ。小さいほど おくが はやく 小さく なる
+const FAR = .3, NEAR = .8;     // あいての 見かけの 大きさ：でて きた とき と ぶつかる とき
+const FLY_SEC = .8;            // あいてが とんで いく 時間
+
+const images = new Map();
+function carImage(t, back) {
+  const key = t.name + back;
+  if (!images.has(key)) {
+    const img = new Image();
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(frontSVG(t, back));
+    images.set(key, img);
+  }
+  return images.get(key);
+}
+
+export class RaceView {
+  constructor(canvas) { this.cv = canvas; this.g = canvas.getContext('2d'); this.flying = []; this.bend = 0; }
+
+  // はじまる 前に、つかう くるまの えを よみこんで おく
+  start(car) { this.car = car; this.flying = []; carImage(car, true); this.resize(); }
+  resize() {
+    const r = Math.min(2, devicePixelRatio || 1);
+    this.W = this.cv.clientWidth; this.H = this.cv.clientHeight;
+    this.cv.width = this.W * r; this.cv.height = this.H * r;
+    this.g.setTransform(r, 0, 0, r, 0, 0);
+  }
+  // あいてを ふきとばす（dir：-1=ひだり 1=みぎ）。pass=true なら よこを すりぬけて いく
+  fly(foe, dir, now, pass = false) { this.flying.push({foe, dir, now, pass, y: foe.y}); }
+
+  // s：見かけの 大きさ（じぶんの いち＝1）、x：道の よこ（-1〜1）
+  at(s, x) {
+    const {W, H} = this, hz = H * .27, base = H * .95, lw = Math.min(W * .27, H * .3);
+    const bend = (1 - s) * (1 - s) * this.bend * W * .3;
+    return {x: W / 2 + bend + x * lw * s, y: hz + (base - hz) * s, u: lw * s};
+  }
+  poly(color, pts) { const g = this.g; g.fillStyle = color; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fill(); }
+  circle(x, y, r, color) { const g = this.g; g.fillStyle = color; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+  rect(x, y, w, h, color) { this.g.fillStyle = color; this.g.fillRect(x, y, w, h); }
+
+  sky(scene, t) {
+    const {g, W, H} = this, hz = H * .27, shift = -this.bend * W * .12;
+    const grad = g.createLinearGradient(0, 0, 0, hz);
+    grad.addColorStop(0, SKY[scene][0]); grad.addColorStop(1, SKY[scene][1]);
+    g.fillStyle = grad; g.fillRect(0, 0, W, hz + 2);
+    if (scene === 'night') {
+      for (let i = 0; i < 40; i++) this.circle((i * 137.5) % W, (i * 61.7) % (hz * .8), i % 7 ? 1.2 : 2.2, '#fff');
+      for (let i = -1; i < 14; i++) this.rect(W / 2 + (i - 6) * W * .11 + shift, hz - 12 - ((i * 53) % 37 + 37) % 37 * .7, W * .1, 60, '#1a2450');
+    } else {
+      for (let i = 0; i < 4; i++) {
+        const x = ((i * W * .37 + t * 5 + shift) % (W * 1.4)) - W * .2, y = hz * (.3 + (i % 3) * .2), r = 9 + i * 2;
+        this.circle(x, y, r, '#fff'); this.circle(x + r, y - r * .4, r * 1.1, '#fff'); this.circle(x + r * 2.1, y, r * .9, '#fff');
+      }
+      if (scene === 'field') for (let i = -1; i < 6; i++) {
+        g.fillStyle = i % 2 ? '#5a9f5a' : '#6bb06a';
+        g.beginPath(); g.ellipse(W * i * .22 + shift, hz + 6, W * .2, hz * .3, 0, Math.PI, 0); g.fill();
+      } else this.rect(0, hz * .85, W, hz * .15 + 2, '#1577bd');
+    }
+    this.rect(0, hz, W, H - hz, LAND[scene][0]);
+  }
+
+  road(scene, z) {
+    const seg = 5, first = Math.floor(z / seg) - 1, pts = [];
+    for (let i = 0; i < 40; i++) pts.push([this.at(CAM / (CAM + Math.max(-1.2, (first + i) * seg - z)), 0), first + i]);
+    for (let i = 38; i >= 0; i--) {
+      const [a, n] = pts[i], [b] = pts[i + 1], odd = n & 1;
+      const band = (k, color, up = 0) => this.poly(color, [[a.x - a.u * k, a.y + .6], [a.x + a.u * k, a.y + .6], [b.x + b.u * k, b.y - up], [b.x - b.u * k, b.y - up]]);
+      if (odd) this.rect(0, b.y, this.W, a.y - b.y + .6, LAND[scene][1]);
+      band(1.72, odd ? '#fff' : '#d8262c');
+      band(1.58, scene === 'night' ? '#3a4058' : '#6b727b', .8);   // つぎめに ふちの いろが 見えない ように
+      if (odd) for (const l of [-.55, .55]) this.poly('#fff', [[a.x + (l - .03) * a.u, a.y], [a.x + (l + .03) * a.u, a.y], [b.x + (l + .03) * b.u, b.y], [b.x + (l - .03) * b.u, b.y]]);
+    }
+  }
+
+  // 道ばたの 木・ヤシ・ビル
+  prop(scene, i, p) {
+    const {g} = this, {x, y, u} = p, k = i % 3;
+    if (scene === 'field') {
+      if (!k) { this.rect(x - u * .6, y - u * .8, u * 1.2, u * .8, '#fff3dc'); this.poly('#d8452f', [[x - u * .8, y - u * .78], [x, y - u * 1.4], [x + u * .8, y - u * .78]]); this.rect(x - u * .15, y - u * .5, u * .3, u * .5, '#7a4d2b'); }
+      else { this.rect(x - u * .1, y - u * .7, u * .2, u * .7, '#7a5230'); this.circle(x - u * .3, y - u * .9, u * .4, '#3f9a37'); this.circle(x + u * .3, y - u * .9, u * .4, '#38902f'); this.circle(x, y - u * 1.3, u * .45, '#4fae42'); }
+    } else if (scene === 'sea') {
+      g.lineCap = 'round';
+      g.strokeStyle = '#946238'; g.lineWidth = u * .15; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x, y - u, x + u * .2, y - u * 1.6); g.stroke();
+      g.strokeStyle = '#2c9a4b'; g.lineWidth = u * .17;
+      for (const a of [-1, -.5, .5, 1]) { g.beginPath(); g.moveTo(x + u * .2, y - u * 1.6); g.quadraticCurveTo(x + u * (.2 + a * .45), y - u * 2, x + u * (.2 + a * .8), y - u * 1.5); g.stroke(); }
+    } else {
+      const h = u * (1.5 + k * .5);
+      this.rect(x - u * .55, y - h, u * 1.1, h, ['#48548f', '#5a4a86', '#3c5a86'][k]);
+      for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) this.rect(x - u * .42 + a * u * .31, y - h + u * .16 + b * u * .36, u * .2, u * .2, (a * 3 + b + i) % 3 ? '#ffdf73' : '#2a3464');
+    }
+  }
+
+  goal(p) {
+    const {g} = this, {x, y, u} = p;
+    for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) this.rect(x - u * 1.6 + i * u * .2, y - (j + 1) * u * .1, u * .2, u * .1, (i + j) % 2 ? '#fff' : '#14213a');
+    for (const s of [-1.75, 1.62]) this.rect(x + u * s, y - u * 2.2, u * .13, u * 2.2, '#fff');
+    this.rect(x - u * 1.75, y - u * 2.4, u * 3.5, u * .66, '#e8413c');
+    g.fillStyle = '#fff'; g.font = `800 ${u * .46}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('ゴール', x, y - u * 2.06);
+  }
+
+  // くるま。hand が あれば、うえに 手の かんばんを だす。next=true は いま たおす あいて（きいろい わくで 大きく）
+  vehicle(t, back, p, {hand = null, angle = 0, size = 1, next = true} = {}) {
+    const {g} = this, w = p.u * 1.02 * size, h = w * .9, img = carImage(t, back);
+    g.save();
+    g.translate(p.x, p.y - h / 2); g.rotate(angle);
+    if (img.complete && img.naturalWidth) g.drawImage(img, -w / 2, -h / 2, w, h);
+    if (hand !== null) {
+      // おくに いても 手が 見える ように、かんばんは あまり 小さく しない
+      const r = Math.max(this.H * .075, w * .42) * size * (next ? 1 : .72), y = -h / 2 - r * .8;
+      this.circle(0, y, r * (next ? 1.08 : 1), next ? '#ffb800' : '#8a93a6'); this.circle(0, y, r * .9, next ? '#fff' : '#d9deea');
+      g.font = `${r * 1.25}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#000';
+      g.fillText(HANDS[hand].e, 0, y + r * .08);
+    }
+    g.restore();
+  }
+
+  draw(m, now) {
+    const {g, W, H} = this, scene = m.c.scene, t = now / 1000;
+    this.bend = Math.sin(m.z / 95) * .9 + Math.sin(m.z / 41) * .35;
+    this.sky(scene, t);
+    this.road(scene, m.z);
+    const size = d => CAM / (CAM + d);
+    for (let i = Math.floor(m.z / 14) + 10; i >= m.z / 14; i--) for (const s of [-1, 1]) this.prop(scene, i * 2 + (s > 0), this.at(size(i * 14 - m.z), s * 2.7));
+    const left = m.c.length - m.z;
+    if (left > 0 && left < 160) this.goal(this.at(size(left), 0));
+    for (const f of [...m.foes].reverse()) this.vehicle(f, false, this.at(FAR + (NEAR - FAR) * f.y, f.lane * .95), {hand: f.hand, next: f === m.foes[0]});
+    this.me(m, t);
+    this.flying = this.flying.filter(f => now - f.now < FLY_SEC * 1000);
+    for (const f of this.flying) {
+      const a = Math.max(0, now - f.now) / 1000 / FLY_SEC;
+      if (f.pass) {
+        g.globalAlpha = 1 - a;
+        this.vehicle(f.foe, false, this.at(FAR + (NEAR - FAR) * (f.y + a), f.foe.lane * .95 + f.dir * a * 2), {hand: f.foe.hand});
+        g.globalAlpha = 1;
+        continue;
+      }
+      const p = this.at(FAR + (NEAR - FAR) * f.y, f.foe.lane * .95);
+      p.x += f.dir * a * W * .7; p.y -= Math.sin(a * 2) * H * .5;
+      this.vehicle(f.foe, false, p, {hand: f.foe.hand, angle: f.dir * a * 9, size: 1 - a * .5});
+    }
+    if (m.v > 30) {   // スピードせん
+      g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 3;
+      for (let i = 0; i < 14; i++) {
+        const a = i * 2.4 + Math.floor(t * 20), r = Math.max(W, H) * (.4 + (i % 3) * .05);
+        g.beginPath(); g.moveTo(W / 2 + Math.cos(a) * r, H * .5 + Math.sin(a) * r); g.lineTo(W / 2 + Math.cos(a) * r * 1.3, H * .5 + Math.sin(a) * r * 1.3); g.stroke();
+      }
+    }
+  }
+
+  me(m, t) {
+    const {g} = this, p = this.at(1, 0), fast = m.dash > 0 && m.spin <= 0;
+    p.y += Math.sin(t * 24) * m.v / 25;
+    if (fast) for (const k of [-.28, .28]) {   // ほのお
+      const f = p.u * (.3 + Math.random() * .18) * (m.skill === 'turbo' ? 1.5 : 1), x = p.x + k * p.u, y = p.y - p.u * .12;
+      this.poly('#ff7a1a', [[x - p.u * .1, y], [x + p.u * .1, y], [x, y + f]]);
+      this.poly('#ffe14d', [[x - p.u * .05, y], [x + p.u * .05, y], [x, y + f * .6]]);
+    }
+    if (m.skill === 'link' && m.streak > 1) this.vehicle(this.car, true, {...p, y: p.y - p.u * .28, u: p.u * .8});   // れんけつ
+    this.vehicle(this.car, true, p, {angle: m.spin > 0 ? Math.sin(t * 40) * .16 : 0});
+    if (m.shield) {
+      g.lineWidth = 5; g.strokeStyle = '#5fe3f0'; g.fillStyle = 'rgba(95,227,240,.22)';
+      g.beginPath(); g.ellipse(p.x, p.y - p.u * .45, p.u * .78, p.u * .68, 0, 0, 7); g.fill(); g.stroke();
+    }
+    if (m.spin > 0) { g.font = `${p.u * .5}px sans-serif`; g.textAlign = 'center'; g.fillText('💫', p.x, p.y - p.u * 1.05); }
+  }
+}
