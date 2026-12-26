@@ -133,6 +133,8 @@ export const SE = {
   pon: () => play(() => { tone(0, 1047, .2, {type: 'square', vol: .06}); clack(0); }),
   // はしりだす：ブーン
   dash: () => play(() => { tone(0, 220, .45, {type: 'sawtooth', vol: .04, f2: 660}); }),
+  // スーパーダッシュ：ゴォーッ と あがって いく 音
+  boost: () => play(() => { hiss(0, 1.1, {vol: .16, f: 400, f2: 4500, attack: .05}); tone(0, 160, 1, {type: 'sawtooth', vol: .045, f2: 1100}); tone(0, 90, .3, {type: 'sine', vol: .25, f2: 45}); }),
   // ガード（シエンタ・フィット）：キーン
   guard: () => play(() => { bell(0, 1568, .5, .08); bell(.06, 2093, .6, .06); }),
   // きゅうきゅうしゃ：ピーポー

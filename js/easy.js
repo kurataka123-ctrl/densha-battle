@@ -234,11 +234,13 @@ function raceEvents(now) {
       $('ezStock').animate?.([{transform: 'scale(1.5)'}, {transform: 'none'}], 350);
       if (!E.told) { E.told = true; say('みぎの まるい ボタンを おしてみて'); }
     } else if (type === 'skill') {
-      SKILL_SE[m.skill]();
+      SE.boost(); SKILL_SE[m.skill]();
+      view.flash(now);
       raceCall(`${SKILLS[m.skill].icon} ${SKILL_CALL[m.skill]}`, 'res win skill');
     } else if (type === 'heal') {
       view.fly(foe, side, now);
-      SE.heal();
+      SE.heal(); SE.boost();
+      view.flash(now);
       raceCall('💚 あいこで かち！', 'res win skill');
     } else if (type === 'siren') {
       view.fly(foe, side, now, true);
@@ -248,7 +250,8 @@ function raceEvents(now) {
       raceCall('あいこ！', 'res tie');
     } else if (type === 'guard') {
       view.fly(foe, side, now);
-      SE.guard();
+      SE.guard(); SE.boost();
+      view.flash(now);
       raceCall('🛡️ まもった！', 'res win');
     } else if (type === 'miss') {
       view.fly(foe, side, now, true);

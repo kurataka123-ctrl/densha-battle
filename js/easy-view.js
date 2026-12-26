@@ -6,6 +6,8 @@ const SKY = {field: ['#4db4f0', '#c9ecfb'], sea: ['#2f9fe6', '#bfeaf6'], night: 
 const LAND = {field: ['#7cc142', '#6fb338'], sea: ['#f0d998', '#e8ce86'], night: ['#26345c', '#222e53']};
 const CAM = 6;                 // カメラの たかさ。小さいほど おくが はやく 小さく なる
 const FAR = .3, NEAR = .8;     // あいての 見かけの 大きさ：でて きた とき と ぶつかる とき
+// スーパーダッシュの いろ（くるまの こうかごと）
+const GLOW = {turbo: '#ff9a1f', guard: '#3fe0ff', siren: '#ff4a5e', heal: '#4df08a', link: '#ffe14d'};
 const FLY_SEC = .8;            // あいてが とんで いく 時間
 
 const images = new Map();
@@ -23,7 +25,7 @@ export class RaceView {
   constructor(canvas) { this.cv = canvas; this.g = canvas.getContext('2d'); this.flying = []; this.bend = 0; }
 
   // はじまる 前に、つかう くるまの えを よみこんで おく
-  start(car) { this.car = car; this.flying = []; carImage(car, true); this.resize(); }
+  start(car) { this.car = car; this.flying = []; this.push = 0; this.last = 0; this.flashAt = -1e9; carImage(car, true); this.resize(); }
   resize() {
     const r = Math.min(2, devicePixelRatio || 1);
     this.W = this.cv.clientWidth; this.H = this.cv.clientHeight;
@@ -32,6 +34,9 @@ export class RaceView {
   }
   // あいてを ふきとばす（dir：-1=ひだり 1=みぎ）。pass=true なら よこを すりぬけて いく
   fly(foe, dir, now, pass = false) { this.flying.push({foe, dir, now, pass, y: foe.y}); }
+
+  // こうかを つかった しゅんかん、画面を 光らせる
+  flash(now) { this.flashAt = now; }
 
   // s：見かけの 大きさ（じぶんの いち＝1）、x：道の よこ（-1〜1）
   at(s, x) {
@@ -122,6 +127,10 @@ export class RaceView {
 
   draw(m, now) {
     const {g, W, H} = this, scene = m.c.scene, t = now / 1000;
+    // push：0=ふつう 1=スーパーダッシュ。すこしずつ かえて、くるまが ぐんと まえに でる ように 見せる
+    const dt = Math.min(.05, Math.max(0, now - this.last) / 1000);
+    this.last = now;
+    this.push += ((m.boost > 0 && m.spin <= 0 ? 1 : 0) - this.push) * Math.min(1, dt * 7);
     this.bend = Math.sin(m.z / 95) * .9 + Math.sin(m.z / 41) * .35;
     this.sky(scene, t);
     this.road(scene, m.z);
@@ -144,21 +153,38 @@ export class RaceView {
       p.x += f.dir * a * W * .7; p.y -= Math.sin(a * 2) * H * .5;
       this.vehicle(f.foe, false, p, {hand: f.foe.hand, angle: f.dir * a * 9, size: 1 - a * .5});
     }
-    if (m.v > 30) {   // スピードせん
-      g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 3;
-      for (let i = 0; i < 14; i++) {
-        const a = i * 2.4 + Math.floor(t * 20), r = Math.max(W, H) * (.4 + (i % 3) * .05);
-        g.beginPath(); g.moveTo(W / 2 + Math.cos(a) * r, H * .5 + Math.sin(a) * r); g.lineTo(W / 2 + Math.cos(a) * r * 1.3, H * .5 + Math.sin(a) * r * 1.3); g.stroke();
+    if (this.push > .02) this.aura(m, t);
+    if (m.v > 30) {   // スピードせん。スーパーダッシュでは ふとく、おおく、いろつき
+      const big = m.boost > 0;
+      g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = big ? 6 : 3;
+      for (let i = 0; i < (big ? 34 : 14); i++) {
+        if (big) g.strokeStyle = i % 2 ? '#fff' : GLOW[m.skill];
+        const k = t * 3 + i * .37, a = i * 2.4 + Math.floor(k) * 1.7, r = Math.max(W, H) * ((big ? .28 : .36) + (k % 1) * .3);   // なかから そとへ ながれる
+        g.beginPath(); g.moveTo(W / 2 + Math.cos(a) * r, H * .5 + Math.sin(a) * r); g.lineTo(W / 2 + Math.cos(a) * r * 1.25, H * .5 + Math.sin(a) * r * 1.25); g.stroke();
       }
     }
   }
 
+  // 画面の ふちを くるまの いろで 光らせる。つかった しゅんかんは ぜんたいを ぱっと 白く
+  aura(m, t) {
+    const {g, W, H} = this, r = Math.max(W, H);
+    const color = m.skill === 'siren' && Math.floor(t * 4) % 2 ? '#3a7bff' : GLOW[m.skill];   // パトカーは あかと あお
+    const grad = g.createRadialGradient(W / 2, H * .55, r * .22, W / 2, H * .55, r * .62);
+    grad.addColorStop(0, color + '00'); grad.addColorStop(1, color + 'cc');
+    g.globalAlpha = this.push; g.fillStyle = grad; g.fillRect(0, 0, W, H);
+    const f = 1 - (t * 1000 - this.flashAt) / 250;
+    if (f > 0 && f <= 1) { g.globalAlpha = f * .55; this.rect(0, 0, W, H, '#fff'); }
+    g.globalAlpha = 1;
+  }
+
   me(m, t) {
-    const {g} = this, p = this.at(1, 0), fast = m.dash > 0 && m.spin <= 0;
+    const {g, push} = this, base = this.at(1, 0);
+    // スーパーダッシュでは まえに でて、すこし 大きく なる
+    const p = {x: base.x, y: base.y - this.H * .07 * push, u: base.u * (1 + .1 * push)}, fast = (m.dash > 0 || m.boost > 0) && m.spin <= 0;
     p.y += Math.sin(t * 24) * m.v / 25;
     if (fast) for (const k of [-.28, .28]) {   // ほのお
-      const f = p.u * (.3 + Math.random() * .18) * (m.boost > 0 ? 1.8 : 1), x = p.x + k * p.u, y = p.y - p.u * .12;
-      this.poly('#ff7a1a', [[x - p.u * .1, y], [x + p.u * .1, y], [x, y + f]]);
+      const f = p.u * (.3 + Math.random() * .18) * (1 + 1.6 * push), x = p.x + k * p.u, y = p.y - p.u * .12;
+      this.poly(m.boost > 0 ? GLOW[m.skill] : '#ff7a1a', [[x - p.u * .1, y], [x + p.u * .1, y], [x, y + f]]);
       this.poly('#ffe14d', [[x - p.u * .05, y], [x + p.u * .05, y], [x, y + f * .6]]);
     }
     for (let i = m.cars; i > 0; i--) this.vehicle(this.car, true, {...p, y: p.y - p.u * .24 * i, u: p.u * (1 - .12 * i)});   // れんけつ
