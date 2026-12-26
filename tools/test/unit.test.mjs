@@ -344,12 +344,17 @@ test('じゃんけん レース：こうかは きまった かずを たおす�
   const types = m => m.events.splice(0).map(e => e.type);
   for (const [c, s] of RACES) {
     assert.equal(useSkill(newRace(c, s)), false, 'ない ときは つかえない');
-    const m = stocked(s, 2, c), dash = m.dash;
+    const m = stocked(s, 2, c);
     assert.equal(m.stock, 2, `${c} ${s}`);
     next(m);
+    const dash = m.dash;
     assert.equal(useSkill(m), true);
     assert.equal(m.stock, 1);
-    assert.ok(m.dash > Math.min(dash, 1) || s === 'siren', `${c} ${s}`);
+    // どの くるまも、ふつうの ダッシュより はやく なり、ダッシュの のこりは へらない
+    assert.ok(m.boost > 1 && m.dash >= dash, `${c} ${s}`);
+    const keep = m.dash;
+    for (let i = 0; i < 80; i++) drive(m, .01);
+    assert.ok(m.v > 70 && m.dash === keep, `${c} ${s} ${m.v}`);
   }
   // いっぱい（3こ）の ときに つぎが たまると、1こ じどうで つかって 3この まま
   const full = stocked('turbo', STOCK_MAX);
@@ -379,6 +384,18 @@ test('じゃんけん レース：こうかは きまった かずを たおす�
   assert.equal(useSkill(t), false, 'おそい あいだは つかえない');
   while (t.spin > 0) drive(t, .01);
   assert.ok(t.stock === 1 && t.boost > 0);
+});
+
+test('じゃんけん レース：どの くるまでも、ゴールの タイムは あまり かわらない', () => {
+  for (const [c, wait] of [['normal', 2], ['normal', .8], ['fast', 1.2], ['chain', 1]]) {
+    const times = Object.keys(SKILLS).map(s => {
+      let t = 0;
+      for (let i = 0; i < 40; i++) t += runRace(c, s, f => (Math.random() < .92 ? right(f) : wrong(f)), wait).m.done;
+      return t / 40;
+    });
+    const gap = Math.max(...times) - Math.min(...times);
+    assert.ok(gap < Math.max(...times) * .15, `${c} ${wait} ${times.map(t => t.toFixed(1))}`);
+  }
 });
 
 test('じゃんけん レース：ボタンを おさなくても こうかは でて、ゴールで あまらない', () => {

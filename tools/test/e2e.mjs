@@ -676,11 +676,20 @@ async function testEasy(browser) {
         await page.touchscreen.tap(...sb);
         await page.waitForTimeout(150);
         assert.equal(await page.textContent('#ezStock em'), '');
+        assert.ok(await page.evaluate(() => window.__densha.easy.race.boost) > 0);
+        await page.waitForTimeout(250);
         await page.screenshot({path: path.join(OUT, `easy-race-skill-${course}.png`)});
         await press(2);
         if (course === 'chain') await page.waitForFunction(() => window.__densha.easy.race.foes.length > 1, null, {timeout: 10000, polling: 30});
         await page.screenshot({path: path.join(OUT, `easy-race-${course}.png`)});
         assert.ok((await st()).beaten >= 4);
+      }
+      // どの くるまの こうかも 出して みる（え を 見る ため）
+      if (course === 'normal') for (const s of ['turbo', 'guard', 'siren', 'heal', 'link']) {
+        await page.waitForFunction(() => { const r = window.__densha.easy.race; return r.spin <= 0 && r.boost <= 0 && r.foes[0]?.y > .1 && !r.foes[0].clear; }, null, {timeout: 10000, polling: 30});
+        await page.evaluate(s => { const r = window.__densha.easy.race; r.skill = s; r.stock = 1; r.z = 200; document.getElementById('ezStock').dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, cancelable: true})); }, s);
+        await page.waitForTimeout(450);
+        await page.screenshot({path: path.join(OUT, `easy-skill-${s}.png`)});
       }
       // ゴールの 手まえまで とばして、ゴールする
       await page.evaluate(() => { const r = window.__densha.easy.race; r.z = r.c.length - 45; });
