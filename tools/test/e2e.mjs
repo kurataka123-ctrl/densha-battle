@@ -638,6 +638,8 @@ async function testEasy(browser) {
       if (course === 'normal') await page.screenshot({path: path.join(OUT, 'easy-race-choose.png')});
       await page.click('.ezCard[data-i="0"]');
       await page.waitForFunction(() => window.__densha.easy.phase === 'race', null, {timeout: 10000, polling: 30});
+      assert.equal((await page.evaluate(() => window.__densha.bgmState())).cur, 'battle', 'レースの BGM');
+      assert.equal(await page.$$eval('#ezCharge i', e => e.length), course === 'chain' ? 5 : 3);
       const st = () => page.evaluate(() => { const r = window.__densha.easy.race; return {beaten: r.beaten, misses: r.misses, spin: r.spin, foes: r.foes.length, z: r.z, skill: r.skill}; });
       // d：0=あいこ 1=まける 2=かつ
       const press = async d => {
@@ -663,7 +665,12 @@ async function testEasy(browser) {
         assert.ok((await st()).spin > 0, 'しっぱいで おそく なる');
         await page.screenshot({path: path.join(OUT, 'easy-race-miss.png')});
       } else {
-        for (let i = 0; i < 4; i++) await press(2);
+        for (let i = 0; i < 2; i++) await press(2);
+        assert.equal(await page.$$eval('#ezCharge i.on', e => e.length), 2, '2だいぶん たまる');
+        for (let i = 0; i < (course === 'chain' ? 3 : 1); i++) await press(2);
+        await page.waitForTimeout(150);
+        await page.screenshot({path: path.join(OUT, `easy-race-skill-${course}.png`)});
+        await press(2);
         if (course === 'chain') await page.waitForFunction(() => window.__densha.easy.race.foes.length > 1, null, {timeout: 10000, polling: 30});
         await page.screenshot({path: path.join(OUT, `easy-race-${course}.png`)});
         assert.ok((await st()).beaten >= 4);
@@ -713,7 +720,7 @@ async function testEasy(browser) {
     await p.screenshot({path: path.join(OUT, `easy-race-choose-${label}.png`)});
     await p.click('.ezCard[data-i="1"]');
     await p.waitForFunction(() => window.__densha.easy.phase === 'race' && window.__densha.easy.race.foes[0]?.y > .8, null, {timeout: 15000, polling: 30});
-    await checkEasyFit(p, `レース ${label}`, '#ezRace .ezHead *, .ezHand, #ezRaceCall');
+    await checkEasyFit(p, `レース ${label}`, '#ezRace .ezHead *, .ezHand, #ezRaceCall, #ezCharge');
     await p.screenshot({path: path.join(OUT, `easy-race-${label}.png`)});
     await p.click('#ezRace [data-act=ezBack]');
     await p.click('#ezCourse [data-act=ezBack]');

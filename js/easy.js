@@ -4,7 +4,7 @@
 // ほぞんは じぶん専用の 場所だけを つかい、「あつめる」の でんしゃには さわらない。
 import {
   EASY_SIZE, EASY_LEVELS, SKILLS, easyTrain, easyRivals, randomEasyJAN, validEasyJANs,
-  newMatch, tap, step, isTired, newRace, skillOf, answer, drive, winningHand,
+  newMatch, tap, step, isTired, newRace, skillOf, isReady, COURSES, answer, drive, winningHand,
 } from './easy-rules.js';
 import {trainSVG} from './art.js';
 import {RaceView} from './easy-view.js';
@@ -71,7 +71,7 @@ function renderCollect(newIndex = -1) {
     return `<div class="ezSlot${i === newIndex ? ' new' : ''}">${facing(t, 0)}<span class="ezNm">${t.name}</span></div>`;
   }).join('');
   $('ezTitle').textContent = full ? 'なにで あそぶ？' : 'くるまを 3だい あつめよう';
-  for (const [id, on] of [['ezScan', !full], ['ezTools', !full], ['ezPlay', full], ['ezMore', full], ['ezReset', full]]) $(id).classList.toggle('hide', !on);
+  for (const [id, on] of [['ezScan', !full], ['ezTools', !full], ['ezPlay', full], ['ezMore', full]]) $(id).classList.toggle('hide', !on);
 }
 
 function message(text) { $('ezMsg').textContent = text; }
@@ -140,6 +140,8 @@ async function readPhoto(e) {
 }
 
 // ───────── じゃんけん レース ─────────
+const SKILL_CALL = {turbo: 'スーパーダッシュ！', guard: 'バリア！', siren: 'どいてー！', heal: 'つぎは あいこも かち！', link: 'れんけつ！'};
+const SKILL_SE = {turbo: SE.start, guard: SE.guard, siren: SE.siren, heal: SE.heal, link: SE.rare};
 const HANDS_OPEN = 1700;   // ドン！の あと、手の ボタンが でて レースが はじまるまで（ミリ秒）
 const bestTimes = () => { try { return JSON.parse(localStorage.getItem(BEST_KEY)) || {}; } catch (e) { return {}; } };
 const sec = t => t.toFixed(1);
@@ -148,7 +150,7 @@ function showCourse() {
   stopAll();
   E.phase = 'course';
   show('ezCourse');
-  bgm('menu');
+  bgm('battle');   // レースの まえに よみこんで おく
   const best = bestTimes();
   for (const b of document.querySelectorAll('#ezCourse [data-course]')) {
     const t = best[b.dataset.course];
@@ -196,6 +198,12 @@ function drawRace(now) {
   view.draw(m, now);
   $('ezTime').textContent = `⏱ ${sec(m.done || m.t)}`;
   $('ezBar').style.setProperty('--z', Math.min(1, m.z / m.c.length));
+  // こうかの たまりぐあい。たまって でばんを まって いる あいだは ぜんぶ 光る
+  const on = isReady(m) ? m.c.need : m.charge, key = [m.skill, m.c.need, on, isReady(m)].join();
+  if ($('ezCharge').dataset.key === key) return;
+  $('ezCharge').dataset.key = key;
+  $('ezCharge').classList.toggle('full', isReady(m));
+  $('ezCharge').innerHTML = `<b>${SKILLS[m.skill].icon}</b>` + Array.from({length: m.c.need}, (_, i) => `<i class="${i < on ? 'on' : ''}"></i>`).join('');
 }
 
 function raceCall(text, cls = '') {
@@ -205,7 +213,7 @@ function raceCall(text, cls = '') {
   const id = ++E.calls;
   if (cls.startsWith('res')) later(() => { if (E.calls === id) c.textContent = ''; }, 900);
 }
-function glow(hand) { [...$('ezHands').children].forEach((c, i) => c.classList.toggle('glow', i === hand)); }
+function glow(hand) { document.querySelectorAll('#ezHands .ezHand').forEach((c, i) => c.classList.toggle('glow', i === hand)); }
 
 // けいさんの できごとを、え・音・みじかい ことばに する
 function raceEvents(now) {
@@ -215,17 +223,17 @@ function raceEvents(now) {
     if (type === 'win') {
       view.fly(foe, side, now);
       SE.hit(); SE.dash();
-      if (m.skill === 'link' && m.streak > 1) raceCall('🚃 れんけつ！', 'res win');
-      else if (m.skill === 'guard') raceCall('🛡️ バリア！', 'res win');
-      else raceCall(m.skill === 'turbo' ? '🔥 ダッシュ！' : '⭕ ダッシュ！', 'res win');
+      raceCall('⭕ ダッシュ！', 'res win');
+    } else if (type === 'skill') {
+      SKILL_SE[m.skill]();
+      raceCall(`${SKILLS[m.skill].icon} ${SKILL_CALL[m.skill]}`, 'res win');
     } else if (type === 'heal') {
       view.fly(foe, side, now);
       SE.heal();
       raceCall('💚 あいこも かち！', 'res win');
     } else if (type === 'siren') {
       view.fly(foe, side, now, true);
-      SE.siren();
-      raceCall('🚨 どいてー！', 'res win');
+      SE.dash();
     } else if (type === 'tie') {
       SE.pon();
       raceCall('あいこ！', 'res tie');
@@ -299,7 +307,7 @@ function renderChoose() {
   $('ezMine').innerHTML = team().map((t, i) =>
     `<button type="button" class="ezCard" data-act="ezPick" data-i="${i}"${E.picks.includes(i) ? ' disabled' : ''}>${facing(t, 0)}<span class="ezNm">${t.name}</span>${race ? skillTag(t) : ''}</button>`).join('');
 }
-const skillTag = t => { const k = SKILLS[skillOf(t)]; return `<span class="ezSkill"><b>${k.icon}</b>${k.name}</span>`; };
+const skillTag = t => { const k = SKILLS[skillOf(t)]; return `<span class="ezSkill">💥${COURSES[E.course].need} ▶ <b>${k.icon}</b>${k.name}</span>`; };
 
 function pick(i) {
   if (E.phase !== 'choose' || E.picks.includes(i)) return;

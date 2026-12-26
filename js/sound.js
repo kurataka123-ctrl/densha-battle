@@ -148,12 +148,13 @@ export const SE = {
 export const BGM_TRACKS = {menu: 'audio/bgm-menu.mp3', battle: 'audio/bgm-battle.mp3'};
 const BGM_VOL = 0.1;   // 2026-12-10 実機で大きすぎた ため 0.35 → 0.1
 const BGM = {
-  want: '', pending: '', src: null, gain: null, cur: '', bufs: {}, loading: {}, missing: {}, token: 0,
+  want: '', pending: '', src: null, gain: null, cur: '', bufs: {}, loading: {}, missing: {}, token: 0, retry: 0,
   async load(name) {
     if (this.bufs[name]) return this.bufs[name];
     if (!this.loading[name]) {
       this.loading[name] = (async () => {
         const r = await fetch(BGM_TRACKS[name]);
+        if (r.status === 404) this.missing[name] = true;
         if (!r.ok) throw new Error('nofile');
         const data = await r.arrayBuffer();
         // Safari の ふるい ものは Promise を かえさない ので コールバックも つかう
@@ -162,7 +163,11 @@ const BGM = {
         for (const k of Object.keys(this.bufs)) if (k !== name) delete this.bufs[k];
         this.bufs[name] = buf;
         return buf;
-      })().catch(e => { this.missing[name] = true; onAvail(); throw e; }).finally(() => { delete this.loading[name]; });
+      })().catch(e => {
+        // つうしんの しっぱいなら、すこし まって もういちど（3かいまで）
+        if (this.missing[name]) onAvail(); else if (this.retry++ < 3) setTimeout(kickBgm, 2000);
+        throw e;
+      }).finally(() => { delete this.loading[name]; });
     }
     return this.loading[name];
   },
@@ -228,10 +233,11 @@ export function duck(sec = 2.2) {
 let availCb = () => {};
 const onAvail = () => availCb(!BGM.missing.menu || !BGM.missing.battle);
 export function onBgmAvail(cb) { availCb = cb; }
-// ファイルが あるかだけ さきに たしかめる（よみこみは しない）
+// ファイルが あるかだけ さきに たしかめる（よみこみは しない）。「ない」（404）と 言われた ときだけ、ない ことに する。
+// この しらべかたを うけつけない サーバーでも、よみこみは できる ことが ある
 export async function checkBgmFiles() {
   await Promise.all(Object.entries(BGM_TRACKS).map(async ([k, u]) => {
-    try { const r = await fetch(u, {method: 'HEAD'}); if (!r.ok) BGM.missing[k] = true; } catch (e) { BGM.missing[k] = true; }
+    try { const r = await fetch(u, {method: 'HEAD'}); if (r.status === 404) BGM.missing[k] = true; } catch (e) {}
   }));
   onAvail();
 }

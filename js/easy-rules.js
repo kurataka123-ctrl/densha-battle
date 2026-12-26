@@ -8,7 +8,7 @@
 // ・かつと ダッシュ。はやく かつほど ながく ダッシュできる。つぎの あいては すこし はやく なる
 // ・あいこは おしかえして えらびなおし（おしかえすのは 1だいに 1かい）
 // ・まける 手か、ぶつかると しばらく おそく なる。とちゅうで おわる ことは なく、かならず ゴールできる
-// ・くるまごとの こうか（SKILLS）は、かつと じどうで でる
+// ・くるまごとの こうか（SKILLS）は、あいてを なんだいか たおして たまると、じどうで でる
 //
 // 「くるまの おしくらべ」
 // ・画面を たたくと、じぶんの くるまが あいてを おす。はしまで おしだしたら かち
@@ -68,23 +68,26 @@ export function easyRivals(names, random = Math.random) {
 // ───────── じゃんけん レース ─────────
 // time：さいしょの あいてが とどくまでの 秒。up：かつごとに かける かず。min：いちばん はやい とき
 // hints：さいしょに かてる 手を 光らせる かず。gap：まえの あいてとの あいだ（0 なら 1だいずつ くる）
+// need：こうかが たまるまでに たおす かず
 export const COURSES = {
-  normal: {name: 'ふつう', scene: 'field', time: 6, up: .92, min: 1.2, hints: 2, gap: 0, length: 1500},
-  fast: {name: 'はやい', scene: 'sea', time: 3, up: .94, min: .8, hints: 0, gap: 0, length: 1700},
-  chain: {name: 'どんどん', scene: 'night', time: 4.2, up: .97, min: 1.8, hints: 0, gap: .3, length: 1800},
+  normal: {name: 'ふつう', scene: 'field', time: 6, up: .92, min: 1.2, hints: 2, gap: 0, need: 3, length: 1200},
+  fast: {name: 'はやい', scene: 'sea', time: 3, up: .94, min: .8, hints: 0, gap: 0, need: 3, length: 1360},
+  chain: {name: 'どんどん', scene: 'night', time: 4.2, up: .97, min: 1.8, hints: 0, gap: .3, need: 5, length: 1440},
 };
-// くるまの こうか。かつと じどうで でる
+// くるまの こうか。need だい たおして たまると、じどうで でる
 export const SKILLS = {
-  turbo: {icon: '🔥', name: 'ながい ダッシュ'},
-  guard: {icon: '🛡️', name: '1かい まもる'},
-  siren: {icon: '🚨', name: 'ときどき みちが あく'},
-  heal: {icon: '💚', name: 'あいこも かち'},
-  link: {icon: '🚃', name: 'つづけて かつと はやい'},
+  turbo: {icon: '🔥', name: 'スーパーダッシュ'},   // その場で ながい ダッシュ
+  guard: {icon: '🛡️', name: '1かい まもる'},       // つぎの しっぱいを ふせぐまで つづく
+  siren: {icon: '🚨', name: 'みちが あく'},        // つぎの あいてが よける
+  heal: {icon: '💚', name: '1かい あいこも かち'},  // つぎの 1だいは、あいこでも かち。ダッシュも すこし のびる
+  link: {icon: '🚃', name: 'れんけつ'},            // 1りょう ふえて、ゴールまで ダッシュが のびる（3りょうまで）
 };
 export const skillOf = t => (t.sh === 'camper' || t.sh === 'bullet' ? 'turbo' : {guard: 'guard', police: 'siren', heal: 'heal'}[t.ab] || 'link');
 
 const CRUISE = 20, DASH = 46, SLOW = 6;   // はやさ（1秒に すすむ メートル）
 const DASH_SEC = 1.1, DASH_MAX = 4;       // ダッシュの ながさ（秒）
+const SUPER_SEC = 1.6;                    // スーパーダッシュで のびる 秒
+const CARS_MAX = 3, CAR_UP = .25;         // れんけつの かずと、1りょうで のびる わりあい
 const SPIN_SEC = 1.3;                     // しっぱいして おそく なる 秒
 const WAIT_SEC = .6;                      // つぎの あいてが でるまでの 秒
 const BACK_OFF = 1.25;                    // しっぱいした あと、あいてを おそく もどす わりあい
@@ -93,9 +96,12 @@ const PUSH_BACK = .35;                    // あいこで おしかえす きょ
 // foes：まえから くる あいて（ちかい じゅん）。y：0=おく、1=ぶつかる。events：画面と 音に つたえる できごと
 export function newRace(course, skill, random = Math.random) {
   const c = COURSES[course];
-  return {c, skill, random, t: 0, z: 0, v: 0, time: c.time, foes: [], wait: .5, dash: 0, spin: 0, shield: false, streak: 0,
+  return {c, skill, random, t: 0, z: 0, v: 0, time: c.time, foes: [], wait: .5, dash: 0, spin: 0,
+    charge: 0, shield: false, heal: false, cars: 0, boost: 0,
     beaten: 0, misses: 0, seen: 0, help: false, clear: false, last: [], done: 0, events: []};
 }
+// こうかが たまって、でばんを まって いるか
+export const isReady = m => m.shield || m.heal;
 export const winningHand = hand => HANDS.findIndex((_, h) => judge(h, hand) === 1);
 
 function addFoe(m) {
@@ -110,22 +116,26 @@ function addFoe(m) {
 }
 function win(m, type) {
   const foe = m.foes.shift();
-  m.beaten++; m.streak++;
+  m.beaten++;
   m.time = Math.max(m.c.min, m.time * m.c.up);
-  const more = m.skill === 'turbo' ? 1.3 : m.skill === 'link' ? 1 + Math.min(.6, m.streak * .08) : m.skill === 'heal' ? 1.2 : 1;
-  m.dash = Math.min(DASH_MAX, m.dash + DASH_SEC * (.5 + 1 - foe.y) * more);
+  m.dash = Math.min(DASH_MAX, m.dash + DASH_SEC * (.5 + 1 - foe.y) * (1 + CAR_UP * m.cars));
   m.wait = WAIT_SEC;
-  if (m.skill === 'guard') m.shield = true;
-  // パトカー：3かい（つづけて くる コースは 5かい）かつごとに、つぎの あいてが よける
-  if (m.skill === 'siren' && type === 'win' && m.beaten % (m.c.gap ? 5 : 3) === 0) { if (m.foes[0]) m.foes[0].clear = true; else m.clear = true; }
   m.events.push({type, foe});
+  if (type !== 'win' || isReady(m) || ++m.charge < m.c.need) return;
+  m.charge = 0;
+  if (m.skill === 'guard') m.shield = true;
+  else if (m.skill === 'heal') m.heal = true;
+  else if (m.skill === 'siren') { if (m.foes[0]) m.foes[0].clear = true; else m.clear = true; }
+  else if (m.skill === 'link' && m.cars < CARS_MAX) m.cars++;
+  else { m.dash = Math.min(DASH_MAX, m.dash + SUPER_SEC); m.boost = m.dash; }
+  m.events.push({type: 'skill'});
 }
 function miss(m) {
   const foe = m.foes.shift();
   const type = m.shield ? 'guard' : 'miss';
-  m.misses++; m.streak = 0; m.shield = false; m.help = true; m.wait = WAIT_SEC;
+  m.misses++; m.shield = false; m.help = true; m.wait = WAIT_SEC;
   m.time = Math.min(m.c.time * (m.c.gap ? 1.6 : 1), m.time * BACK_OFF);
-  if (type === 'miss') { m.spin = SPIN_SEC; m.dash = 0; }
+  if (type === 'miss') { m.spin = SPIN_SEC; m.dash = m.boost = 0; }
   if (m.foes[0]) m.foes[0].hint = true;
   m.events.push({type, foe});
 }
@@ -134,7 +144,8 @@ export function answer(m, hand) {
   const foe = m.foes[0];
   if (!foe || m.spin > 0 || m.done) return;
   const r = judge(hand, foe.hand);
-  if (r === 1 || (r === 0 && m.skill === 'heal')) win(m, r ? 'win' : 'heal');
+  if (m.heal && r !== 2) { m.heal = false; m.dash += SUPER_SEC / 2; win(m, r ? 'win' : 'heal'); }
+  else if (r === 1) win(m, 'win');
   else if (r === 2) miss(m);
   else {
     if (!foe.tied) m.foes.forEach(f => { f.y = Math.max(0, f.y - PUSH_BACK); });
@@ -150,6 +161,7 @@ export function drive(m, dt) {
   m.v += (goal - m.v) * Math.min(1, dt * 6);
   m.z += m.v * dt;
   m.dash = Math.max(0, m.dash - dt);
+  m.boost = Math.max(0, m.boost - dt);
   if (m.z >= m.c.length) { m.done = m.t; m.foes = []; m.events.push({type: 'goal'}); return; }
   if (m.spin > 0) { m.spin -= dt; return; }   // おそい あいだは、あいても まって くれる
   m.foes.forEach(f => { f.y += dt / m.time; });

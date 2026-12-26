@@ -1,6 +1,7 @@
 // 「じゃんけん レース」の 道と くるまを canvas に かく（けいさんは easy-rules.js）
 import {HANDS} from './trains.js';
 import {frontSVG} from './art.js';
+import {isReady} from './easy-rules.js';
 
 const SKY = {field: ['#4db4f0', '#c9ecfb'], sea: ['#2f9fe6', '#bfeaf6'], night: ['#0b1640', '#3b3f86']};
 const LAND = {field: ['#7cc142', '#6fb338'], sea: ['#f0d998', '#e8ce86'], night: ['#26345c', '#222e53']};
@@ -157,14 +158,14 @@ export class RaceView {
     const {g} = this, p = this.at(1, 0), fast = m.dash > 0 && m.spin <= 0;
     p.y += Math.sin(t * 24) * m.v / 25;
     if (fast) for (const k of [-.28, .28]) {   // ほのお
-      const f = p.u * (.3 + Math.random() * .18) * (m.skill === 'turbo' ? 1.5 : 1), x = p.x + k * p.u, y = p.y - p.u * .12;
+      const f = p.u * (.3 + Math.random() * .18) * (m.boost > 0 ? 1.8 : 1), x = p.x + k * p.u, y = p.y - p.u * .12;
       this.poly('#ff7a1a', [[x - p.u * .1, y], [x + p.u * .1, y], [x, y + f]]);
       this.poly('#ffe14d', [[x - p.u * .05, y], [x + p.u * .05, y], [x, y + f * .6]]);
     }
-    if (m.skill === 'link' && m.streak > 1) this.vehicle(this.car, true, {...p, y: p.y - p.u * .28, u: p.u * .8});   // れんけつ
+    for (let i = m.cars; i > 0; i--) this.vehicle(this.car, true, {...p, y: p.y - p.u * .24 * i, u: p.u * (1 - .12 * i)});   // れんけつ
     this.vehicle(this.car, true, p, {angle: m.spin > 0 ? Math.sin(t * 40) * .16 : 0});
-    if (m.shield) {
-      g.lineWidth = 5; g.strokeStyle = '#5fe3f0'; g.fillStyle = 'rgba(95,227,240,.22)';
+    if (isReady(m)) {   // バリア（みずいろ）と、あいこも かち（みどり）
+      g.lineWidth = 5; g.strokeStyle = m.heal ? '#5fe37a' : '#5fe3f0'; g.fillStyle = m.heal ? 'rgba(95,227,122,.25)' : 'rgba(95,227,240,.22)';
       g.beginPath(); g.ellipse(p.x, p.y - p.u * .45, p.u * .78, p.u * .68, 0, 0, 7); g.fill(); g.stroke();
     }
     if (m.spin > 0) { g.font = `${p.u * .5}px sans-serif`; g.textAlign = 'center'; g.fillText('💫', p.x, p.y - p.u * 1.05); }

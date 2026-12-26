@@ -330,16 +330,31 @@ test('じゃんけん レース：くるまごとの こうかが でる', () =>
   const found = {};
   for (let i = 0; i < 3000; i++) { const t = easyTrain(randomJAN()); found[t.name] = skillOf(t); }
   for (const [name, s] of Object.entries(kinds)) assert.equal(found[name], s, name);
-  // シエンタ：かつと バリア。つぎの しっぱいを 1かい まもる
-  const g = newRace('normal', 'guard');
-  const next = () => { while (!g.foes.length) drive(g, .01); return g.foes[0]; };
-  answer(g, right(next())); assert.ok(g.shield);
-  answer(g, wrong(next())); assert.ok(!g.shield && g.spin <= 0);
-  answer(g, wrong(next())); assert.ok(g.spin > 0);
-  // パトカー：3だい たおすと つぎが よける。きゅうきゅうしゃ：あいこも かち
-  assert.ok(runRace('normal', 'siren', right).n('siren') > 2);
-  const h = runRace('normal', 'heal', f => f.hand);
-  assert.ok(h.n('heal') > 5 && h.n('tie') === 0);
+  const next = m => { while (!m.foes.length) drive(m, .01); return m.foes[0]; };
+  const charged = (course, skill) => {
+    const m = newRace(course, skill);
+    for (let i = 0; i < m.c.need; i++) { assert.ok(!m.events.some(e => e.type === 'skill'), 'たまるまで でない'); answer(m, right(next(m))); }
+    assert.equal(m.events.filter(e => e.type === 'skill').length, 1, `${course} ${skill}`);
+    return m;
+  };
+  for (const [c, s] of RACES) charged(c, s);
+  // シエンタ：つぎの しっぱいを 1かい まもる
+  const g = charged('normal', 'guard');
+  answer(g, wrong(next(g))); assert.ok(!g.shield && g.spin <= 0);
+  answer(g, wrong(next(g))); assert.ok(g.spin > 0);
+  // きゅうきゅうしゃ：たまる まえの あいこは あいこ。たまったら つぎの 1だいだけ かち
+  const h0 = newRace('normal', 'heal');
+  answer(h0, next(h0).hand); assert.equal(h0.beaten, 0);
+  const h = charged('normal', 'heal');
+  answer(h, next(h).hand); assert.equal(h.beaten, 4);
+  answer(h, next(h).hand); assert.equal(h.beaten, 4);
+  // パトカー：つぎの あいてが よける。でんしゃ：れんけつは 3りょうまで
+  const p = charged('normal', 'siren');
+  assert.ok(next(p).clear);
+  const l = runRace('normal', 'link', right, .3);
+  assert.equal(l.m.cars, 3);
+  // ゆっくりの 子（1だい 3.5秒）でも 1レースに 2かい いじょう でる
+  for (const s of Object.keys(SKILLS)) assert.ok(runRace('normal', s, right, 3.5).n('skill') >= 2, s);
 });
 
 test('じゃんけん レース：3つの 手が かたよらず、同じ 手は 3かい つづかない', () => {

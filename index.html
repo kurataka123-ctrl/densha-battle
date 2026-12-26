@@ -279,7 +279,7 @@
     <div class="ezHead">
       <button class="iconbtn" type="button" data-act="ezHome" aria-label="タイトルへ">🏠</button>
       <h2 id="ezTitle">くるまを 3だい あつめよう</h2>
-      <button class="iconbtn hide" type="button" data-act="ezReset" id="ezReset" aria-label="あつめなおす">🔄</button>
+      <button class="iconbtn bgmBtn" type="button" data-act="bgmToggle" aria-label="BGM">🎵</button>
       <button class="iconbtn" type="button" data-act="ezSound" id="ezSound" aria-label="おと">🔊</button>
     </div>
     <div class="ezSlots" id="ezSlots"></div>
@@ -294,6 +294,7 @@
     <div class="ezTools hide" id="ezMore">
       <button class="btn" type="button" data-act="ezSolo">👆 おしくらべ</button>
       <button class="btn" type="button" data-act="ezDuo">👫 ふたりで</button>
+      <button class="btn sub" type="button" data-act="ezReset" id="ezReset">🔄 ちがう くるまを あつめる</button>
     </div>
   </div>
   <div class="ezWrap hide" id="ezCourse">
@@ -306,7 +307,7 @@
     <canvas id="ezRoadView" aria-hidden="true"></canvas>
     <div class="ezHead"><button class="iconbtn" type="button" data-act="ezBack" aria-label="もどる">◀</button><div class="ezBar" id="ezBar" aria-hidden="true"><i>🚗</i><span>🏁</span></div><b class="ezTime" id="ezTime"></b></div>
     <div class="aCall" id="ezRaceCall" aria-live="polite"></div>
-    <div class="ezHands" id="ezHands"><button type="button" class="ezHand" data-i="0" aria-label="グー">✊</button><button type="button" class="ezHand" data-i="1" aria-label="チョキ">✌️</button><button type="button" class="ezHand" data-i="2" aria-label="パー">✋</button></div>
+    <div class="ezHands" id="ezHands"><div class="ezCharge" id="ezCharge" aria-hidden="true"></div><button type="button" class="ezHand" data-i="0" aria-label="グー">✊</button><button type="button" class="ezHand" data-i="1" aria-label="チョキ">✌️</button><button type="button" class="ezHand" data-i="2" aria-label="パー">✋</button></div>
   </div>
   <div class="ezWrap hide" id="ezChoose">
     <div class="ezHead">
