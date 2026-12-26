@@ -10,18 +10,18 @@
 // ・まける 手か、ぶつかると しばらく おそく なる。とちゅうで おわる ことは なく、かならず ゴールできる
 // ・くるまごとの こうか（SKILLS）は、あいてを なんだいか たおすと 1こ たまる。すきな ときに つかえる
 //
-// 「くるまの おしくらべ」
-// ・画面を たたくと、じぶんの くるまが あいてを おす。はしまで おしだしたら かち
-// ・ひとり：コンピューターは はじめ つよく、だんだん つかれる。たたき続ければ、ゆっくりでも かてる
-// ・ふたり：たたく はやさの 差で おす。時間が たつほど うごきが 大きくなり、かならず 決まる
-// ・くるまの ちがいで 強さは かわらない（すきな くるまを えらべば よい）
+// 「ふたりで どんじゃんけん」
+// ・スマホ 1だいを よこに して、ひだり（あか）と みぎ（あお）で あそぶ
+// ・くるまは はしに いて、グー・チョキ・パーから 1つを えらんで あいてに とばす。2秒に 1かい、つづけて だせる
+// ・手と 手が ぶつかったら じゃんけん。まけた 手は きえ、かった 手は そのまま すすむ。あいこは りょうほう きえる
+// ・手が あいての くるまに とどくと、その くるまは まけて つぎの くるまに こうたい。3だいとも まけたら おわり
+// ・時間が たつほど 手が はやく とび、かならず 決まる。くるまが すくない ほうは、すこし はやく だせる
 //
 // 今までの モードとは、でんしゃを きめる 乱数も 表も べつ。ここを かえても 今までの でんしゃは かわらない。
 import {TRAINS, NEW_CARS, HANDS, checkJAN, randomJAN, fnv, rng} from './trains.js';
 import {judge} from './battle.js';
 
 export const EASY_SIZE = 3;                 // あつめる かず
-export const EASY_LEVELS = [.85, 1, 1.15];  // あいての 強さ。ひとり たおすと 星 1つ、ぜんぶで ゆうしょう
 
 const SEED = 'e1';            // かえると、同じ バーコードでも 別の くるまに なる
 
@@ -52,17 +52,6 @@ export function randomEasyJAN(names = []) {
     const jan = randomJAN();
     if (!names.includes(easyTrain(jan).name)) return jan;
   }
-}
-
-// コンピューターの くるま 3だい。じぶんの くるまとも、おたがいとも かさならない。さいごは しんかんせん
-export function easyRivals(names, random = Math.random) {
-  const out = [];
-  for (let i = 0; i < EASY_LEVELS.length; i++) {
-    const last = i === EASY_LEVELS.length - 1;
-    const pool = KINDS.filter(k => (k.sh === 'bullet') === last && !names.includes(k.name) && !out.includes(k));
-    out.push(pool[Math.floor(random() * pool.length)]);
-  }
-  return out;
 }
 
 // ───────── じゃんけん レース ─────────
@@ -191,35 +180,74 @@ export function drive(m, dt) {
   if (room && m.c.length - m.z > 60) addFoe(m);
 }
 
-// ───────── おしくらべ ─────────
-const MEMORY = .7;       // たたいた いきおいが のこる 時間（秒）
-const LIMIT = 20;        // ふたりの ときの せいげん時間（秒）。すぎたら おしている ほうの かち
+// ───────── ふたりで どんじゃんけん ─────────
+export const SHOT_MAX = 4;        // 1どに 道に だせる 手の かず
+export const SHOT_LEN = .18;      // 手の かんばんの 大きさ（道の ながさ＝1）
+const SEND_SEC = 2;               // つぎの 手を だせるまでの 秒
+const CHASE = .15;                // くるまが 1だい すくないと、この わりあい はやく だせる
+const CROSS_SEC = 6;              // 道の はしから はしまで とぶ 秒（さいしょ）
+const RUSH_SEC = 9;               // この 秒が すぎるごとに、さいしょの はやさ ぶん はやく なる
+const CLASH_SEC = .55;            // ぶつかってから 勝ち負けが 出るまでの 秒
+const REST_SEC = 2.4;             // くるまが こうたいして、つぎが はじまるまでの 秒
 
-// level：あいての 強さ（null なら ふたりで あそぶ）。x：-1=じぶん（ひだり）が おしだされた、1=あいてを おしだした
-export function newMatch(level, phase = 0) {
-  return {level, phase, t: 0, x: 0, power: [0, 0], winner: null};
+// side：0=あか（ひだり）、1=あお（みぎ）。cars：のこりの くるまの かず
+// shots[side]：とんで いる 手。せんとうが さき。x：じぶんの くるまからの きょり（1=あいての くるま）
+export function newDuel() {
+  return {cars: [EASY_SIZE, EASY_SIZE], shots: [[], []], wait: [0, 0], t: 0, clash: 0, rest: 0, winner: null, events: []};
 }
-export function tap(m, side) { if (m.winner === null) m.power[side] += 1 / MEMORY; }
-
-// 1秒に r かい たたいた ときの おす 力。はやく たたくほど 強いが、のびは だんだん 小さく なる
-const pushOf = r => .42 * r / (r + 3);
-// コンピューターの おす 力。4秒すぎると つかれて くる
-function rivalPush(m) {
-  const base = Math.max(.02, .23 - .045 * Math.max(0, m.t - 4));
-  return Math.max(0, m.level * (base + .07 * Math.sin(m.t * 2.2 + m.phase)));
+// つぎの 手を だせるまでの 秒
+export const sendSec = (m, side) => SEND_SEC * (1 - CHASE * Math.max(0, m.cars[1 - side] - m.cars[side]));
+export function canSend(m, side) {
+  const tail = m.shots[side][m.shots[side].length - 1];
+  return m.winner === null && !m.rest && m.wait[side] <= 0 && m.shots[side].length < SHOT_MAX && (!tail || tail.x >= SHOT_LEN);
 }
-export const isTired = m => m.level !== null && m.t > 6;
-
+// 手を 1つ だす。だせたら true
+export function sendHand(m, side, hand) {
+  if (!canSend(m, side)) return false;
+  m.shots[side].push({hand, x: 0});
+  m.wait[side] = sendSec(m, side);
+  m.events.push({type: 'send', side});
+  return true;
+}
 // dt 秒 すすめる
-export function step(m, dt) {
-  if (m.winner !== null) return m;
+export function runDuel(m, dt) {
+  if (m.winner !== null) return;
+  if (m.rest) {
+    m.rest = Math.max(0, m.rest - dt);
+    if (!m.rest) m.events.push({type: 'go'});
+    return;
+  }
   m.t += dt;
-  const fade = Math.exp(-dt / MEMORY);
-  m.power = m.power.map(p => p * fade);
-  const v = m.level === null
-    ? .07 * (m.power[0] - m.power[1]) * (1 + m.t / 8)
-    : (pushOf(m.power[0]) - rivalPush(m)) * (1 + Math.max(0, m.t - 10) / 5);  // ながびいたら はやく 決める
-  m.x = Math.max(-1, Math.min(1, m.x + v * dt));
-  if (Math.abs(m.x) === 1 || (m.level === null && m.t >= LIMIT && m.x !== 0)) m.winner = m.x > 0 ? 0 : 1;
-  return m;
+  m.wait = m.wait.map(w => Math.max(0, w - dt));
+  const go = dt / CROSS_SEC * (1 + m.t / RUSH_SEC), [a, b] = m.shots;
+  if (m.clash > 0 && (m.clash -= dt) <= 0) {
+    // まけた 手は きえて、かった 手は すすむ。あいこは りょうほう きえる（同じ 手で なんども くりかえさない）
+    m.clash = 0;
+    const r = judge(a[0].hand, b[0].hand), out = [];
+    if (r !== 1) out.push({side: 0, ...a.shift()});
+    if (r !== 2) out.push({side: 1, ...b.shift()});
+    m.events.push({type: r ? 'win' : 'tie', side: r - 1, out});
+  }
+  for (const shots of m.shots) shots.forEach((s, i) => {
+    if (i) s.x = Math.max(s.x, Math.min(s.x + go, shots[i - 1].x - SHOT_LEN));
+    else if (!m.clash) s.x += go;
+  });
+  if (m.clash) return;
+  const near = a[0] && b[0] ? a[0].x + b[0].x - (1 - SHOT_LEN) : -1;
+  if (near >= 0) {
+    // すすみすぎた ぶんを もどして、ぴったり くっつける
+    a[0].x = Math.max(0, a[0].x - near / 2); b[0].x = Math.max(0, b[0].x - near / 2);
+    for (const shots of m.shots) shots.forEach((s, i) => { if (i) s.x = Math.max(0, Math.min(s.x, shots[i - 1].x - SHOT_LEN)); });
+    m.clash = CLASH_SEC;
+    m.events.push({type: 'clash'});
+    return;
+  }
+  const side = m.shots.findIndex(shots => shots[0] && shots[0].x >= 1);
+  if (side < 0) return;
+  // あいての くるまに とどいた：つぎの くるまに こうたいして、道を からに する
+  const lost = 1 - side;
+  m.cars[lost]--;
+  m.shots = [[], []]; m.wait = [0, 0]; m.t = 0;
+  if (m.cars[lost]) m.rest = REST_SEC; else m.winner = side;
+  m.events.push({type: 'hit', side: lost});
 }

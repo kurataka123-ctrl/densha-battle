@@ -1,6 +1,7 @@
-// 「じゃんけん レース」の 道と くるまを canvas に かく（けいさんは easy-rules.js）
+// 「じゃんけん レース」と「ふたりで どんじゃんけん」の 道と くるまを canvas に かく（けいさんは easy-rules.js）
 import {HANDS} from './trains.js';
-import {frontSVG} from './art.js';
+import {frontSVG, trainSVG} from './art.js';
+import {SHOT_LEN} from './easy-rules.js';
 
 const SKY = {field: ['#4db4f0', '#c9ecfb'], sea: ['#2f9fe6', '#bfeaf6'], night: ['#0b1640', '#3b3f86']};
 const LAND = {field: ['#7cc142', '#6fb338'], sea: ['#f0d998', '#e8ce86'], night: ['#26345c', '#222e53']};
@@ -14,9 +15,21 @@ const images = new Map();
 function carImage(t, back) {
   const key = t.name + back;
   if (!images.has(key)) {
-    const img = new Image();
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(frontSVG(t, back));
-    images.set(key, img);
+    images.set(key, svgImage(frontSVG(t, back)));
+  }
+  return images.get(key);
+}
+function svgImage(svg) {
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  return img;
+}
+// よこから 見た え（カード用の じめんは けす）。side 1 は 左むき
+function sideImage(t, side) {
+  const key = t.name + ':side' + side;
+  if (!images.has(key)) {
+    const svg = trainSVG(t, (side === 1) !== (t.sh === 'sl'));
+    images.set(key, svgImage('<svg xmlns="http://www.w3.org/2000/svg" width="480" height="184" viewBox="0 0 240 92">' + svg.slice(svg.indexOf('<g'))));
   }
   return images.get(key);
 }
@@ -194,5 +207,89 @@ export class RaceView {
       g.beginPath(); g.ellipse(p.x, p.y - p.u * .45, p.u * .78, p.u * .68, 0, 0, 7); g.fill(); g.stroke();
     }
     if (m.spin > 0) { g.font = `${p.u * .5}px sans-serif`; g.textAlign = 'center'; g.fillText('💫', p.x, p.y - p.u * 1.05); }
+  }
+}
+
+// ───────── ふたりで どんじゃんけん ─────────
+const DROP_SEC = .7, CRASH_SEC = 1, ENTER_SEC = .8;   // まけた 手が とぶ・まけた くるまが とぶ・つぎの くるまが でて くる 時間
+const TEAM = ['#e8413c', '#1f6fe0'];
+
+export class DuelView {
+  constructor(canvas) { this.cv = canvas; this.g = canvas.getContext('2d'); }
+  // cars[side]：つかう じゅんの くるま
+  start(cars) {
+    this.cars = cars; this.drops = []; this.crashed = [null, null];
+    cars.forEach((c, side) => c.forEach(t => sideImage(t, side)));
+    this.resize();
+  }
+  resize() {
+    const r = Math.min(2, devicePixelRatio || 1), {cv} = this;
+    this.W = cv.clientWidth; this.H = cv.clientHeight;
+    cv.width = this.W * r; cv.height = this.H * r;
+    this.g.setTransform(r, 0, 0, r, 0, 0);
+    const stage = cv.parentElement;
+    stage.style.setProperty('--h', Math.min(this.H, this.W * .56) / 100 + 'px');
+    // ボタンの うちがわ。まんなかの 道だけを つかう
+    this.x0 = stage.querySelector('.p0').offsetWidth; this.x1 = this.W - stage.querySelector('.p1').offsetWidth;
+    this.car = Math.min((this.x1 - this.x0) * .23, this.H * .5);
+  }
+  drop(out, now) { for (const s of out) this.drops.push({...s, now}); }
+  crash(side, index, now) { this.crashed[side] = {t: this.cars[side][index], now}; }
+
+  // 手の いち。x：じぶんの くるまからの きょり
+  px(side, x) { const a = this.x0 + this.car * .8, b = this.x1 - this.car * .8, k = side ? 1 - x : x; return a + (b - a) * k; }
+
+  sign(x, y, r, side, hand, angle = 0) {
+    const {g} = this;
+    g.save(); g.translate(x, y); g.rotate(angle);
+    g.fillStyle = TEAM[side]; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(0, 0, r * .84, 0, 7); g.fill();
+    g.fillStyle = '#000'; g.font = `${r * 1.2}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(HANDS[hand].e, 0, r * .08);
+    g.restore();
+  }
+  body(t, side, x, y, angle = 0, size = 1) {
+    const {g} = this, img = sideImage(t, side), w = this.car * size, h = w * 92 / 240;
+    if (!img.complete || !img.naturalWidth) return;
+    g.save(); g.translate(x, y - h / 2); g.rotate(angle); g.drawImage(img, -w / 2, -h / 2, w, h); g.restore();
+  }
+
+  draw(m, now) {
+    const {g, W, H} = this, road = H * .7;
+    const sky = g.createLinearGradient(0, 0, 0, H * .5);
+    sky.addColorStop(0, '#4db4f0'); sky.addColorStop(1, '#c9ecfb');
+    g.fillStyle = sky; g.fillRect(0, 0, W, H * .52);
+    for (let i = -1; i < 6; i++) { g.fillStyle = i % 2 ? '#5a9f5a' : '#6bb06a'; g.beginPath(); g.ellipse(W * i * .22, H * .52, W * .2, H * .13, 0, Math.PI, 0); g.fill(); }
+    g.fillStyle = '#7cc142'; g.fillRect(0, H * .5, W, H * .5);
+    g.fillStyle = '#6b727b'; g.fillRect(0, road - H * .14, W, H * .22);
+    g.fillStyle = '#fff'; g.fillRect(0, road - H * .14, W, 3); g.fillRect(0, road + H * .08 - 3, W, 3);
+    for (let x = this.x0; x < this.x1; x += H * .16) g.fillRect(x, road - H * .035, H * .08, 4);
+    for (const side of [0, 1]) {
+      const c = this.crashed[side], age = c ? (now - c.now) / 1000 : 99, home = side ? this.x1 - this.car / 2 : this.x0 + this.car / 2, out = side ? 1 : -1;
+      if (age < CRASH_SEC) {   // まけた くるまは まわりながら とんで いく
+        const a = age / CRASH_SEC;
+        this.body(c.t, side, home + out * a * this.car * 1.4, road - Math.sin(a * 2.4) * H * .5, out * a * 8, 1 - a * .4);
+      } else if (m.cars[side]) {
+        const a = Math.min(1, (age - CRASH_SEC) / ENTER_SEC), hop = m.wait[side] > 1.7 ? Math.sin((2 - m.wait[side]) * 10) * H * .02 : 0;
+        this.body(this.cars[side][this.cars[side].length - m.cars[side]], side, home + out * (1 - a) * this.car * 1.5, road - hop);
+      }
+    }
+    // 手の かんばん。大きさは、ならんでも かさならない ように 道の ながさから きめる
+    const r = Math.min(H * .13, (this.px(0, 1) - this.px(0, 0)) * SHOT_LEN * .5), y = road - this.car * .2;
+    for (const side of [0, 1]) for (const [i, s] of [...m.shots[side].entries()].reverse()) {
+      const hit = m.clash > 0 && !i;
+      this.sign(this.px(side, s.x), y + (hit ? -Math.abs(Math.sin(now / 60)) * r * .25 : Math.sin(now / 120 + i) * r * .08), r * (hit ? 1.35 : 1), side, s.hand, hit ? Math.sin(now / 50) * .15 : 0);
+    }
+    if (m.clash > 0) {
+      g.font = `${r * 1.3}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('💥', (this.px(0, m.shots[0][0].x) + this.px(1, m.shots[1][0].x)) / 2, y - r * 1.7);
+    }
+    this.drops = this.drops.filter(d => now - d.now < DROP_SEC * 1000);
+    for (const d of this.drops) {
+      const a = Math.max(0, now - d.now) / 1000 / DROP_SEC;
+      g.globalAlpha = 1 - a;
+      this.sign(this.px(d.side, d.x) + (d.side ? 1 : -1) * a * H * .4, y - Math.sin(a * 2.4) * H * .4, r * (1.35 - a * .7), d.side, d.hand, (d.side ? 1 : -1) * a * 7);
+    }
+    g.globalAlpha = 1;
   }
 }

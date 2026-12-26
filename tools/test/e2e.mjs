@@ -517,22 +517,12 @@ async function checkEasyFit(page, label, sel) {
   assert.deepEqual(bad, [], label);
 }
 const waitPhase = (page, ph) => page.waitForFunction(ph => window.__densha.easy.phase === ph && document.getElementById('ezShield').classList.contains('hide'), ph, {timeout: 40000, polling: 50});
-// えらんで、決まるまで たたく（sides：たたく 場所。0=ひだり 1=みぎ）。onMid は とちゅうで 1かい よぶ
-async function easyPush(page, picks, sides, onMid) {
-  await waitPhase(page, 'choose');
-  for (const i of picks) await page.click(`.ezCard[data-i="${i}"]`);
-  await page.waitForFunction(() => window.__densha.easy.phase === 'push', null, {timeout: 10000});
-  for (let n = 0; ; n++) {
-    const e = await page.evaluate(sides => {
-      const E = window.__densha.easy;
-      if (E.phase === 'push') for (const s of sides) document.getElementById('ezPush').dispatchEvent(new PointerEvent('pointerdown', {clientX: innerWidth * (s ? .8 : .2), clientY: innerHeight * .8, bubbles: true, cancelable: true}));
-      return {phase: E.phase, x: E.match.x};
-    }, sides);
-    if (e.phase !== 'push') break;
-    if (onMid && n === 12) await onMid();
-    await page.waitForTimeout(110);
-  }
+// どんじゃんけん：手の ボタンを ほんとうに タップする
+async function tapHand(page, side, i) {
+  const b = await page.$eval(`#ezPad${side} [data-i="${i}"]`, e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+  await page.touchscreen.tap(...b);
 }
+const canTap = (page, side) => page.waitForFunction(s => document.getElementById('ezPad' + s).classList.contains('on'), side, {timeout: 10000, polling: 30});
 const fillCars = async p => {
   await p.click('[data-act=ezFill]');
   await p.waitForFunction(() => { const e = window.__densha.easy; return e.jans.length === 3 && !e.filling; }, null, {timeout: 10000});
@@ -561,36 +551,8 @@ async function testEasy(browser) {
     assert.equal(await page.evaluate(() => window.__densha.easy.jans.length), 1);
     await fillCars(page);
     await page.screenshot({path: path.join(OUT, 'easy-ready.png')});
-    await page.click('[data-act=ezSolo]');
-    // たたかないと まけて、同じ あいてと もういちど
-    await easyPush(page, [0], []);
-    await page.waitForTimeout(500);
-    await page.screenshot({path: path.join(OUT, 'easy-lose.png')});
-    await waitPhase(page, 'choose');
-    assert.equal(await page.$$eval('#ezRival .ezStars .on', e => e.length), 0);
-    // 3だい つづけて かつ → ゆうしょう
-    for (let i = 0; i < 3; i++) {
-      await easyPush(page, [i], [0], i ? null : async () => {
-        await page.waitForTimeout(100);
-        await page.screenshot({path: path.join(OUT, 'easy-push.png')});
-      });
-      assert.equal(await page.evaluate(() => window.__densha.easy.wins), i + 1);
-      if (i === 0) {
-        await page.waitForTimeout(700);
-        await page.screenshot({path: path.join(OUT, 'easy-fly.png')});
-        await waitPhase(page, 'choose');
-        await page.screenshot({path: path.join(OUT, 'easy-choose.png')});
-      }
-    }
-    await page.waitForSelector('#dlg .result.win');
-    // 連打の いきおいで ボタンを おしても、すぐには すすまない
-    const b = await page.$eval('#dlg button', e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
-    await page.touchscreen.tap(...b);
-    assert.ok(await page.$('#dlg .result.win'), '連打で とじて しまった');
-    await waitPhase(page, 'over');
-    await page.screenshot({path: path.join(OUT, 'easy-win.png')});
-    await checkEasyFit(page, 'けっか', '#dlg button, #dlg p, #dlg .ezStars');
-    await page.click('#dlg button:has-text("おわる")');
+    assert.equal(await page.$('[data-act=ezSolo]'), null, 'おしくらべは なくした');
+    await page.click('[data-act=ezHome]');
     await page.waitForSelector('#vTitle:not(.hide)');
     assert.equal(await keep(page), before, '今までの ほぞんデータが かわった');
     // よみこみなおしても 3だい のこる。あつめなおせる。今までの モードも そのまま
@@ -612,17 +574,47 @@ async function testEasy(browser) {
     await page.click('[data-act=ezEnter]');
     await fillCars(page);
     await page.click('[data-act=ezDuo]');
-    await waitPhase(page, 'choose');
-    await page.screenshot({path: path.join(OUT, 'easy-duo-choose.png')});
-    await easyPush(page, [2, 0], [1], async () => page.screenshot({path: path.join(OUT, 'easy-duo.png')}));
-    assert.equal(await page.evaluate(() => window.__densha.easy.match.winner), 1);
+    await page.waitForTimeout(400);
+    await page.screenshot({path: path.join(OUT, 'easy-duel-start.png')});
+    await page.click('[data-act=ezDuelGo]');
+    const D = () => page.evaluate(() => { const d = window.__densha.easy.duel; return {n: d.shots.map(s => s.length), cars: d.cars, winner: d.winner}; });
+    await canTap(page, 0); await canTap(page, 1);
+    // ふたりが 同時に おしても、りょうほう でる。つづけては でない
+    await Promise.all([tapHand(page, 0, 0), tapHand(page, 1, 1)]);
+    await tapHand(page, 0, 0);
+    assert.deepEqual((await D()).n, [1, 1]);
+    await canTap(page, 0); await canTap(page, 1);
+    await tapHand(page, 0, 2); await tapHand(page, 1, 0);
+    await page.waitForTimeout(250);
+    await page.screenshot({path: path.join(OUT, 'easy-duel.png')});
+    await page.waitForFunction(() => window.__densha.easy.duel.clash > 0, null, {timeout: 10000, polling: 20});
+    await page.waitForTimeout(150);
+    await page.screenshot({path: path.join(OUT, 'easy-duel-clash.png')});
+    // グーが チョキに かって、チョキだけ きえる
+    await page.waitForFunction(() => window.__densha.easy.duel.shots[1].length === 1, null, {timeout: 5000, polling: 20});
+    assert.equal((await D()).n[0], 2);
+    // あかだけが だしつづけると、あおの くるまが 3だいとも まける
+    for (let shot = 0; (await D()).winner === null;) {
+      if (await page.$eval('#ezPad0', e => e.classList.contains('on'))) await tapHand(page, 0, 1);
+      if (!shot && (await D()).cars[1] === 2) { shot = 1; await page.waitForTimeout(350); await page.screenshot({path: path.join(OUT, 'easy-duel-hit.png')}); }
+      await page.waitForTimeout(80);
+    }
+    assert.equal((await D()).winner, 0);
     await waitPhase(page, 'over');
-    await page.click('#dlg button:has-text("もういっかい")');
-    await easyPush(page, [0, 1], [0]);
-    assert.equal(await page.evaluate(() => window.__densha.easy.match.winner), 0);
+    await page.screenshot({path: path.join(OUT, 'easy-duel-end.png')});
+    assert.match(await page.textContent('#ezDuelMenu'), /あかの かち/);
+    await page.click('#ezDuelMenu [data-act=ezDuelGo]');
+    await canTap(page, 1);
+    assert.deepEqual((await D()).cars, [3, 3]);
+    // とちゅうで よこに しても つづけられる。やめたら とまる
+    await page.setViewportSize({width: 667, height: 375});
+    await tapHand(page, 1, 2);
+    assert.deepEqual((await D()).n, [0, 1]);
+    await page.click('#ezDuel .dTop [data-act=ezBack]');
+    await page.waitForSelector('#ezPlay:not(.hide)');
     assert.deepEqual(page.errors, []);
     await page.context().close();
-    log('  ふたり OK');
+    log('  どんじゃんけん OK');
   };
   const race = async () => {
     const page = await openEasy(browser);
@@ -748,15 +740,18 @@ async function testEasy(browser) {
     await p.click('#ezRace [data-act=ezBack]');
     await p.click('#ezCourse [data-act=ezBack]');
     await p.click('[data-act=ezDuo]');
-    await waitPhase(p, 'choose');
-    await checkEasyFit(p, `えらぶ ${label}`, '#ezChoose *');
-    await easyPush(p, [0, 1], [0], async () => {
-      await checkEasyFit(p, `おしくらべ ${label}`, '.ezGauge, .ezPads b');
-      const gap = await p.evaluate(() => { const r = id => document.getElementById(id).getBoundingClientRect(); return {hit: r('ezCar1').left - r('ezCar0').right, call: r('ezCall').bottom - r('ezCar0').top, pads: document.querySelector('.ezPads b').getBoundingClientRect().top - r('ezCar0').bottom}; });
-      assert.ok(gap.hit < 1 && gap.hit > -80, `くるまが くっついて いない ${label} ${JSON.stringify(gap)}`);
-      assert.ok(gap.pads >= -1, `ボタンが くるまに かさなる ${label} ${JSON.stringify(gap)}`);
-      await p.screenshot({path: path.join(OUT, `easy-push-${label}.png`)});
+    await p.waitForTimeout(400);
+    await checkEasyFit(p, `どんじゃんけん はじめ ${label}`, '#ezDuelMenu *');
+    await p.click('[data-act=ezDuelGo]');
+    for (let n = 0; n < 3; n++) for (const side of [0, 1]) { await canTap(p, side); await tapHand(p, side, (n + side) % 3); }
+    await checkEasyFit(p, `どんじゃんけん ${label}`, '.dHand, .dTop *');
+    // のこりの くるまと、手の かんばんが かさならない。ボタンは よこながの 画面の 左右に ある
+    const g = await p.evaluate(() => {
+      const st = document.getElementById('ezStage'), q = s => document.querySelector(s);
+      return {wide: st.offsetWidth > st.offsetHeight, top: q('.dTop').offsetTop + q('.dTop').offsetHeight, road: st.offsetHeight * .4, pad: q('.p1').offsetLeft + q('.p1').offsetWidth - st.offsetWidth, mid: q('.p1').offsetLeft - q('.p0').offsetWidth, w: st.offsetWidth};
     });
+    assert.ok(g.wide && g.top < g.road && Math.abs(g.pad) < 1 && g.mid > g.w * .5, `${label} ${JSON.stringify(g)}`);
+    await p.screenshot({path: path.join(OUT, `easy-duel-${label}.png`)});
     assert.deepEqual(p.errors, []);
     await p.context().close();
     log(`  ${label} OK`);

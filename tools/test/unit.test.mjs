@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {makeTrain, checkJAN, randomJAN, randomTeamJANs, findJANs, TRAINS, GEN_VER, NEW_CARS} from '../../js/trains.js';
 import {judge, damage, replay, teamProblem, cpuPick, makeTeam, canPick} from '../../js/battle.js';
-import {easyTrain, easyRivals, validEasyJANs, newMatch, tap, step, EASY_LEVELS, newRace, answer, drive, winningHand, skillOf, useSkill, COURSES, SKILLS, STOCK_MAX} from '../../js/easy-rules.js';
+import {easyTrain, validEasyJANs, newDuel, sendHand, canSend, sendSec, runDuel, SHOT_LEN, SHOT_MAX, newRace, answer, drive, winningHand, skillOf, useSkill, COURSES, SKILLS, STOCK_MAX} from '../../js/easy-rules.js';
 import {commitHash, randomSalt} from '../../js/commit.js';
 
 const fixture = JSON.parse(fs.readFileSync(new URL('../fixtures/trains-v4.json', import.meta.url), 'utf8'));
@@ -231,44 +231,6 @@ test('かんたん：くるまが でやすく、キャンピングカーも で
   assert.ok(Math.abs(count['キャンピングカー'] / n - .18) < .02);
   assert.equal(Object.keys(count).length, 15);
 });
-
-test('かんたん：あいての くるまは かさならず、さいごは しんかんせん', () => {
-  for (let i = 0; i < 300; i++) {
-    const mine = [0, 1, 2].map(() => easyTrain(randomJAN()).name);
-    const rivals = easyRivals(mine);
-    assert.equal(new Set(rivals.map(t => t.name)).size, 3);
-    assert.ok(!rivals.some(t => mine.includes(t.name)));
-    assert.deepEqual(rivals.map(t => t.sh === 'bullet'), [false, false, true]);
-  }
-});
-
-// 1秒に rates かいずつ たたいて、さいごまで すすめる
-function push(level, rates, phase = 0) {
-  const m = newMatch(level, phase), next = rates.map(r => 1 / r);
-  while (m.winner === null && m.t < 60) {
-    rates.forEach((r, k) => { while (m.t >= next[k]) { tap(m, k); next[k] += 1 / r; } });
-    step(m, 1 / 60);
-  }
-  return m;
-}
-test('おしくらべ：1秒に 2かい たたけば かならず かてる。たたかなければ まける', () => {
-  for (const level of EASY_LEVELS) for (let phase = 0; phase < 6.3; phase += .3) {
-    for (const rate of [2, 4, 8]) {
-      const m = push(level, [rate], phase);
-      assert.equal(m.winner, 0, `${level} ${rate}`);
-      assert.ok(m.t > 5 && m.t < 18, `${level} ${rate}: ${m.t}びょう`);
-    }
-    assert.equal(push(level, [1e-9], phase).winner, 1);
-  }
-});
-
-test('おしくらべ：ふたりなら はやく たたいた ほうの かち。左右で ふこうへいに ならない', () => {
-  assert.equal(push(null, [6, 4]).winner, 0);
-  assert.equal(push(null, [4, 6]).winner, 1);
-  assert.ok(Math.abs(push(null, [6, 4]).t - push(null, [4, 6]).t) < .5);
-  assert.ok(push(null, [5, 5.2]).t <= 20.1); // ほぼ 同じでも 20秒で 決まる
-});
-
 // レースを さいごまで 走らせる。hand(foe) が 出す 手（null なら 出さない）、wait は あいてが でてから 出すまでの 秒
 function runRace(course, skill, hand, wait = 1) {
   const m = newRace(course, skill), log = [];
@@ -425,6 +387,61 @@ test('じゃんけん レース：どんどん くる コースだけ、2だい 
     let max = 0;
     for (let i = 0; i < 500; i++) { drive(m, .02); max = Math.max(max, m.foes.length); }
     assert.equal(max > 1, many, c);
+  }
+});
+
+// どんじゃんけん：T 秒 すすめて、できごとを かえす
+const duelRun = (m, T, each = () => {}) => { const log = []; for (let t = 0; t < T; t += 1 / 60) { each(m); runDuel(m, 1 / 60); log.push(...m.events.splice(0)); } return log; };
+
+test('どんじゃんけん：かった 手は すすみ、まけた 手は きえて うしろの 手に かわる。あいこは りょうほう きえる', () => {
+  const m = newDuel();
+  assert.ok(sendHand(m, 0, 0) && sendHand(m, 1, 1));   // グー 対 チョキ
+  assert.equal(sendHand(m, 0, 0), false, 'つぎは すこし まつ');
+  duelRun(m, 2.05);
+  assert.ok(sendHand(m, 1, 2));                         // うしろから パー
+  let log = [];
+  while (!log.some(e => e.type === 'win')) log = duelRun(m, .1);
+  assert.deepEqual([m.shots[0].map(x => x.hand), m.shots[1].map(x => x.hand)], [[0], [2]]);
+  log = [];
+  while (!log.some(e => e.type === 'win')) log = duelRun(m, .1);
+  assert.deepEqual([m.shots[0].length, m.shots[1].map(x => x.hand)], [0, [2]]);
+  const t = newDuel();
+  sendHand(t, 0, 1); sendHand(t, 1, 1);
+  const tie = duelRun(t, 5).find(e => e.type === 'tie');
+  assert.equal(tie.out.length, 2);
+  assert.deepEqual(t.shots, [[], []]);
+});
+
+test('どんじゃんけん：手が とどくと くるまが こうたいし、3だいで おわる。すくない ほうは はやく だせる', () => {
+  const m = newDuel();
+  const log = duelRun(m, 60, m => sendHand(m, 1, 0));
+  assert.equal(log.filter(e => e.type === 'hit' && e.side === 0).length, 3);
+  assert.deepEqual([m.winner, m.cars], [1, [0, 3]]);
+  assert.equal(canSend(m, 0), false);
+  assert.ok(sendSec({cars: [1, 3]}, 0) < sendSec({cars: [2, 3]}, 0) && sendSec({cars: [2, 3]}, 0) < sendSec({cars: [3, 3]}, 0));
+  assert.equal(sendSec({cars: [1, 3]}, 1), sendSec({cars: [3, 3]}, 1));
+});
+
+test('どんじゃんけん：どう あそんでも かならず 決まり、左右で ふこうへいに ならない', () => {
+  // smart：あいての せんとうに かつ 手を だす。どちらも まちがえないと いちばん ながびく
+  const smart = (m, s) => (m.shots[1 - s][0] ? winningHand(m.shots[1 - s][0].hand) : Math.floor(Math.random() * 3)), any = () => Math.floor(Math.random() * 3);
+  for (const hand of [smart, any]) {
+    let left = 0;
+    const N = 200;
+    for (let i = 0; i < N; i++) {
+      const m = newDuel(), order = i % 2 ? [0, 1] : [1, 0];
+      let t = 0;
+      for (; m.winner === null && t < 600; t += .1) duelRun(m, .1, m => {
+        for (const s of order) if (Math.random() < .08) sendHand(m, s, hand(m, s));
+        for (const shots of m.shots) {
+          assert.ok(shots.length <= SHOT_MAX);
+          shots.forEach((x, k) => assert.ok(!k || shots[k - 1].x - x.x > SHOT_LEN - .03, 'かさならない'));
+        }
+      });
+      assert.ok(t < 300, `おわらない ${t}`);
+      left += m.winner === 0;
+    }
+    assert.ok(Math.abs(left / N - .5) < .15, `ひだりの かち ${left}/${N}`);
   }
 });
 

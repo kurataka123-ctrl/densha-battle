@@ -1,27 +1,24 @@
-// かんたんモード（じゃんけん レース・くるまの おしくらべ）の 画面（年長さん向け。スマホ 1だいで あそぶ）
+// かんたんモード（じゃんけん レース・ふたりで どんじゃんけん）の 画面（年長さん向け。スマホ 1だいで あそぶ）
 // ──────────────────────────────────────────────
 // 字が よめなくても あそべる ように、え・マーク・こえ（よみあげ）で つたえる。
 // ほぞんは じぶん専用の 場所だけを つかい、「あつめる」の でんしゃには さわらない。
 import {
-  EASY_SIZE, EASY_LEVELS, SKILLS, easyTrain, easyRivals, randomEasyJAN, validEasyJANs,
-  newMatch, tap, step, isTired, newRace, skillOf, useSkill, COURSES, answer, drive, winningHand,
+  EASY_SIZE, SKILLS, easyTrain, randomEasyJAN, validEasyJANs,
+  newRace, skillOf, useSkill, COURSES, answer, drive, winningHand, newDuel, sendHand, canSend, sendSec, runDuel,
 } from './easy-rules.js';
 import {trainSVG} from './art.js';
-import {RaceView} from './easy-view.js';
+import {RaceView, DuelView} from './easy-view.js';
 import {SE, isMuted, setMuted, bgm, duck} from './sound.js';
 import {decodeFile} from './scanner.js';
 
 const KEY = 'densha-easy-team', BEST_KEY = 'densha-easy-best';
 const $ = id => document.getElementById(id);
 
-// よーい → ドン！ → （おしくらべ）→ とんでいく → つぎの 画面（ミリ秒）
-const TIME = {ready: 500, go: 1500, after: 2600};
 // 連打の いきおいで つぎの 画面の ボタンを おさない ように、しばらく タップを うけつけない 時間
 const SHIELD = 900;
 
-// mode：'race'=じゃんけん レース 'solo'=おしくらべ 'duo'=ふたりで おしくらべ
-// picks：えらんだ くるまの 番号。wins：おしくらべで とった 星の かず。course・race：レースの コースと いまの ようす
-const E = {jans: load(), mode: 'solo', course: 'normal', race: null, calls: 0, told: false, picks: [], rivals: [], wins: 0, phase: 'collect', match: null, filling: false, tids: [], raf: 0};
+// pick：えらんだ くるまの 番号。course・race：レースの コースと いまの ようす。duel：ふたりで あそぶ ときの ようす
+const E = {jans: load(), course: 'normal', pick: 0, race: null, duel: null, calls: 0, told: false, phase: 'collect', filling: false, tids: [], raf: 0};
 export const easyState = E; // テスト用
 
 function load() {
@@ -52,13 +49,12 @@ function say(text) {
 function hush() { try { speechSynthesis.cancel(); } catch (e) {} }
 
 const team = () => E.jans.map(easyTrain);
-const stars = n => EASY_LEVELS.map((_, i) => `<i class="${i < n ? 'on' : ''}">★</i>`).join('');
 const getSE = t => ({police: SE.siren, heal: SE.heal}[t.ab] || SE.rare);
 // 左の くるまは 右むき、右の くるまは 左むき。デゴイチだけは もとの えが 左むき
 const facing = (t, side) => trainSVG(t, (side === 1) !== (t.sh === 'sl'));
 
 function show(id) {
-  for (const x of ['ezCollect', 'ezCourse', 'ezRace', 'ezChoose', 'ezPush']) $(x).classList.toggle('hide', x !== id);
+  for (const x of ['ezCollect', 'ezCourse', 'ezRace', 'ezChoose', 'ezDuel']) $(x).classList.toggle('hide', x !== id);
 }
 
 // ───────── くるまを 3だい あつめる ─────────
@@ -163,7 +159,7 @@ function showCourse() {
 function startRace() {
   stopAll();
   hush();
-  const car = team()[E.picks[0]];
+  const car = team()[E.pick];
   const m = E.race = newRace(E.course, skillOf(car));
   E.phase = 'ready';
   show('ezRace');
@@ -209,8 +205,9 @@ function drawRace(now) {
     Array.from({length: m.c.need}, (_, i) => `<i class="${i < m.charge ? 'on' : ''}"></i>`).join('') + '</span>';
 }
 
-function raceCall(text, cls = '') {
-  const c = $('ezRaceCall');
+function raceCall(text, cls = '') { popCall($('ezRaceCall'), text, cls); }
+// 大きな ことばを とびださせる。res つきは すこし たつと きえる
+function popCall(c, text, cls) {
   c.className = 'aCall'; void c.offsetWidth;   // 同じ ことばが つづいても、もういちど とびださせる
   c.className = 'aCall ' + cls; c.textContent = text;
   const id = ++E.calls;
@@ -294,128 +291,124 @@ function finishRace() {
 }
 
 // ───────── くるまを えらぶ ─────────
-function newGame(mode) {
-  E.mode = mode;
-  E.wins = 0;
-  E.rivals = easyRivals(team().map(t => t.name));
-  if (mode !== 'race') bgm('battle');
-  showChoose();
-}
-
 function showChoose() {
   stopAll();
-  E.phase = 'choose'; E.picks = [];
+  E.phase = 'choose';
   show('ezChoose');
-  renderChoose();
-  shield();
-  later(() => say(E.mode === 'duo' ? 'あかの ひと、くるまを えらんでね' : E.mode === 'solo' && E.wins ? 'つぎは どの くるま？' : 'どの くるまで いく？'), 300);
-}
-
-function renderChoose() {
-  const rival = E.rivals[E.wins], race = E.mode === 'race';
-  $('ezRival').classList.toggle('hide', race);
-  $('ezRival').innerHTML = E.mode === 'duo'
-    ? `<b class="ezWho p${E.picks.length}">${E.picks.length ? '🟦 あおの ひと' : '🟥 あかの ひと'}</b>`
-    : `<span class="ezFace">🤖</span>${facing(rival, 1)}<span class="ezStars">${stars(E.wins)}</span>`;
   $('ezMine').innerHTML = team().map((t, i) =>
-    `<button type="button" class="ezCard" data-act="ezPick" data-i="${i}"${E.picks.includes(i) ? ' disabled' : ''}>${facing(t, 0)}<span class="ezNm">${t.name}</span>${race ? skillTag(t) : ''}</button>`).join('');
+    `<button type="button" class="ezCard" data-act="ezPick" data-i="${i}">${facing(t, 0)}<span class="ezNm">${t.name}</span>${skillTag(t)}</button>`).join('');
+  shield();
+  later(() => say('どの くるまで いく？'), 300);
 }
 const skillTag = t => { const k = SKILLS[skillOf(t)]; return `<span class="ezSkill">💥${COURSES[E.course].need} ▶ <b>${k.icon}</b>${k.name}</span>`; };
 
 function pick(i) {
-  if (E.phase !== 'choose' || E.picks.includes(i)) return;
+  if (E.phase !== 'choose') return;
   SE.pick();
-  E.picks.push(i);
-  if (E.mode === 'duo' && E.picks.length < 2) { renderChoose(); say('つぎは、あおの ひと'); return; }
-  if (E.mode === 'race') startRace(); else startPush();
+  E.pick = i;
+  startRace();
 }
 
-// ───────── おしくらべ ─────────
-function startPush() {
+// ───────── ふたりで どんじゃんけん ─────────
+// スマホを たてに もって いても、画面の なかみを よこむきに する（css の .dStage）
+const SIDE = [{mark: '🟥', name: 'あか'}, {mark: '🟦', name: 'あお'}];
+// つかう くるまの じゅんばん。あかと あおで ちがう くるまから はじめる
+const duelCars = side => { const c = team(); return side ? [c[1], c[2], c[0]] : c; };
+
+function showDuel() {
+  stopAll();
+  E.phase = 'duelReady';
+  E.duel = newDuel();
+  show('ezDuel');
+  bgm('battle');
+  duelView.start([duelCars(0), duelCars(1)]);
+  drawDuel(performance.now());
+  later(() => drawDuel(performance.now()), 200);   // えの よみこみが おわったころに もういちど かく
+  duelCall('');
+  duelMenu(`<p class="dHow"><b>${SIDE[0].mark}</b>✊✌️✋ ➡ 💥 ⬅ ✊✌️✋<b>${SIDE[1].mark}</b></p><p>ひだりと みぎに わかれて すわってね</p>`,
+    [['ezDuelGo', '▶ スタート', 'go huge'], ['ezBack', '◀ もどる', 'sub']]);
+  say('ふたりで、ひだりと みぎに わかれて すわってね');
+}
+function duelMenu(html, buttons) {
+  $('ezDuelMenu').innerHTML = html && `<div class="dBox">${html}${buttons.map(([act, label, cls]) => `<button type="button" class="btn ${cls}" data-act="${act}">${label}</button>`).join('')}</div>`;
+}
+function duelCall(text, cls = '') { popCall($('ezDuelCall'), text, cls); }
+
+function startDuel() {
   stopAll();
   hush();
-  const cars = team();
-  const pair = [cars[E.picks[0]], E.mode === 'duo' ? cars[E.picks[1]] : E.rivals[E.wins]];
+  const m = E.duel = newDuel();
   E.phase = 'ready';
-  E.match = newMatch(E.mode === 'duo' ? null : EASY_LEVELS[E.wins], Math.random() * 6);
-  show('ezPush');
-  $('ezPush').classList.toggle('duo', E.mode === 'duo');
-  pair.forEach((t, k) => {
-    $('ezCar' + k).className = 'ezCar c' + k;
-    $('ezCar' + k).innerHTML = `<span class="body">${facing(t, k)}</span>`;
-  });
-  $('ezFace1').textContent = E.mode === 'duo' ? '😀' : '🤖';
-  draw();
-  call('', '');
-  later(() => { call('よーい…', ''); SE.ken(); }, TIME.ready);
-  later(() => {
-    call('ドン！', 'pon');
-    SE.start();
-    E.phase = 'push';
-    if (!E.wins) later(() => say('たたいて、たたいて！'), 700);
-    later(() => call('', ''), 900);
-    let last = performance.now();
-    const frame = now => {
-      // うらに まわって いた あいだは すすめない
-      step(E.match, Math.min(.05, Math.max(0, now - last) / 1000));
-      last = now;
-      draw();
-      if (E.match.winner !== null) finishPush(); else E.raf = requestAnimationFrame(frame);
-    };
+  duelMenu('');
+  duelView.start([duelCars(0), duelCars(1)]);
+  duelCall('よーい…');
+  SE.ken();
+  let last = performance.now();
+  const frame = now => {
+    // うらに まわって いた あいだは すすめない
+    if (E.phase === 'duel') runDuel(m, Math.min(.05, Math.max(0, now - last) / 1000));
+    last = now;
+    duelEvents(now);
+    drawDuel(now);
     E.raf = requestAnimationFrame(frame);
-  }, TIME.go);
+  };
+  E.raf = requestAnimationFrame(frame);
+  later(() => { E.phase = 'duel'; duelCall('ドン！', 'res pon'); SE.start(); say('てを おして、とばそう！'); }, 1000);
 }
 
-function call(text, cls) { const c = $('ezCall'); c.className = 'aCall ' + cls; c.textContent = text; }
-
-// くるまの さかいめと、うえの ゲージを うごかす
-function draw() {
-  const at = 50 + E.match.x * 38;
-  $('ezPush').style.setProperty('--at', at + '%');
-  $('ezCar1').classList.toggle('tired', isTired(E.match));
+function drawDuel(now) {
+  const m = E.duel;
+  duelView.draw(m, now);
+  for (const side of [0, 1]) {
+    // つぎを だせるまで、ボタンの かげが すこしずつ あく
+    const on = E.phase === 'duel' && canSend(m, side), pad = $('ezPad' + side);
+    pad.style.setProperty('--c', on ? 1 : Math.min(.92, 1 - m.wait[side] / sendSec(m, side)));
+    pad.classList.toggle('on', on);
+    const left = $('ezLeft' + side), key = m.cars[side] + E.jans.join();
+    if (left.dataset.key === key) continue;
+    left.dataset.key = key;
+    left.innerHTML = duelCars(side).map((t, i) => `<span class="${i < EASY_SIZE - m.cars[side] ? 'out' : ''}">${facing(t, side)}</span>`).join('');
+  }
 }
 
-function onTap(e) {
-  e.preventDefault();
-  if (E.phase !== 'push') return;
-  const side = E.mode === 'duo' && e.clientX > innerWidth / 2 ? 1 : 0;
-  tap(E.match, side);
-  SE.tap();
-  // たたいた ところに ほしを だして、くるまを ぴょこんと させる
-  const spark = document.createElement('span');
-  spark.className = 'ezSpark';
-  spark.textContent = '💥';
-  spark.style.left = e.clientX + 'px'; spark.style.top = e.clientY + 'px';
-  $('ezPush').appendChild(spark);
-  setTimeout(() => spark.remove(), 350);
-  const body = $('ezCar' + side).firstElementChild;
-  body.classList.remove('bump'); void body.offsetWidth; body.classList.add('bump');
+function duelEvents(now) {
+  const m = E.duel;
+  for (const {type, side, out} of m.events.splice(0)) {
+    if (type === 'send') SE.pick();
+    else if (type === 'clash') SE.jan();
+    else if (type === 'win') { duelView.drop(out, now); SE.hitWin(); SE.hit(); }
+    else if (type === 'tie') { duelView.drop(out, now); SE.pon(); duelCall('あいこ！', 'res tie'); }
+    else if (type === 'go') { duelCall('ドン！', 'res pon'); SE.start(); }
+    else if (type === 'hit') {
+      duelView.crash(side, EASY_SIZE - m.cars[side] - 1, now);
+      SE.hit(); SE.ko();
+      duelCall('どーん！', 'res win');
+      if (m.winner !== null) finishDuel();
+      else { later(() => duelCall('こうたい！', 'res'), 1100); say(`${SIDE[side].name}、こうたい！`); }
+    }
+  }
 }
 
-function finishPush() {
-  const w = E.match.winner;
-  E.phase = 'after';
-  $('ezCar' + (1 - w)).classList.add('fly');
-  $('ezCar' + w).classList.add('cheer');
-  SE.hit();
-  const won = E.mode === 'duo' || w === 0;
-  if (won && E.mode !== 'duo') E.wins++;
-  const champion = E.mode !== 'duo' && E.wins === EASY_LEVELS.length;
-  call(E.mode === 'duo' ? (w ? '🟦 かち！' : '🟥 かち！') : won ? '⭕ かち！' : '💪 おしい！', 'res ' + (won ? 'win' : 'tie'));
+function finishDuel() {
+  const w = SIDE[E.duel.winner];
+  E.phase = 'goal';
+  duck(); SE.win(); ui.confetti();
   later(() => {
-    if (champion || E.mode === 'duo') { duck(); SE.win(); ui.confetti(); } else if (won) SE.get();
-    say(E.mode === 'duo' ? (w ? 'あおの かち！' : 'あかの かち！') : champion ? 'やったー！ ぜんぶ かったよ！' : won ? 'かったー！' : 'おしい！ もういっかい');
-  }, 400);
-  later(() => {
-    if (E.mode !== 'duo' && !champion) { showChoose(); return; }
+    stopAll();
     E.phase = 'over';
+    duelCall('');
     shield();
-    ui.dialog(E.mode === 'duo' ? `<p class="result">${w ? '🟦' : '🟥'} 🏆</p>` : `<p class="result win">🏆 ゆうしょう！</p><div class="ezStars big">${stars(E.wins)}</div>`, [
-      {label: '🔁 もういっかい', cls: 'go huge', act: () => newGame(E.mode)},
-      {label: '🎮 ほかの あそび', act: showCollect},
-      {label: '🏠 おわる', cls: 'sub', act: leave},
-    ]);
-  }, TIME.after);
+    say(`${w.name}の かち！`);
+    duelMenu(`<p class="result win">${w.mark} ${w.name}の かち！ 🏆</p>`, [['ezDuelGo', '🔁 もういっかい', 'go huge'], ['ezBack', '🎮 ほかの あそび', 'sub']]);
+  }, 1900);
+}
+
+function onDuel(e) {
+  const b = e.target.closest('.dHand');
+  if (!b) return;
+  e.preventDefault();
+  if (E.phase !== 'duel') return;
+  if (sendHand(E.duel, +b.parentElement.dataset.side, +b.dataset.i) && b.animate) b.animate([{transform: 'scale(.85)'}, {transform: 'none'}], 160);
 }
 
 function resetTeam() {
@@ -448,15 +441,19 @@ function leave() {
 }
 function syncSound() { $('ezSound').textContent = isMuted() ? '🔇' : '🔊'; }
 
-let view = null; // レースの 道の え
+let view = null, duelView = null; // レースと どんじゃんけんの え
 let ui = null; // main.js から もらう：startScan, dialog, confetti, showTitle, hideTitle, syncSound
 export function initEasy(parts) {
   ui = parts;
   $('ezPhoto').addEventListener('change', readPhoto);
-  $('ezPush').addEventListener('pointerdown', onTap);
+  $('ezDuel').addEventListener('pointerdown', onDuel);
   $('ezHands').addEventListener('pointerdown', onHand);
   view = new RaceView($('ezRoadView'));
-  addEventListener('resize', () => { if (!$('ezRace').classList.contains('hide')) view.resize(); });
+  duelView = new DuelView($('ezDuelView'));
+  addEventListener('resize', () => {
+    if (!$('ezRace').classList.contains('hide')) view.resize();
+    if (!$('ezDuel').classList.contains('hide')) { duelView.resize(); drawDuel(performance.now()); }
+  });
   return {
     ezEnter: enter,
     ezHome: leave,
@@ -477,10 +474,10 @@ export function initEasy(parts) {
     ezFill: fillRest,
     ezReset() { if (!E.filling) { SE.tap(); resetTeam(); } },
     ezRace() { if (!E.filling) showCourse(); },
-    ezCourse(el) { SE.pick(); E.course = el.dataset.course; newGame('race'); },
-    ezSolo() { if (!E.filling) newGame('solo'); },
-    ezDuo() { if (!E.filling) newGame('duo'); },
+    ezCourse(el) { SE.pick(); E.course = el.dataset.course; showChoose(); },
+    ezDuo() { if (!E.filling) showDuel(); },
+    ezDuelGo() { startDuel(); },
     ezPick(el) { pick(+el.dataset.i); },
-    ezBack() { SE.tap(); hush(); if (E.mode === 'race' && ['choose', 'ready', 'race', 'goal'].includes(E.phase)) showCourse(); else showCollect(); },
+    ezBack() { SE.tap(); hush(); if ($('ezChoose').classList.contains('hide') && $('ezRace').classList.contains('hide')) showCollect(); else showCourse(); },
   };
 }

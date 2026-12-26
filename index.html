@@ -292,8 +292,7 @@
     <input id="ezPhoto" type="file" accept="image/*" capture="environment" class="hide">
     <button class="btn huge red ezPulse hide" type="button" data-act="ezRace" id="ezPlay">✊✌️✋ じゃんけん</button>
     <div class="ezTools hide" id="ezMore">
-      <button class="btn" type="button" data-act="ezSolo">👆 おしくらべ</button>
-      <button class="btn" type="button" data-act="ezDuo">👫 ふたりで</button>
+      <button class="btn blue" type="button" data-act="ezDuo" id="ezDuo">👫 ふたりで じゃんけん</button>
       <button class="btn sub" type="button" data-act="ezReset" id="ezReset">🔄 ちがう くるまを あつめる</button>
     </div>
   </div>
@@ -315,15 +314,17 @@
       <h2>👇 どれで いく？</h2>
       <span class="ezGap"></span>
     </div>
-    <div class="ezRival" id="ezRival"></div>
     <div class="ezMine" id="ezMine"></div>
   </div>
-  <div class="ezPush hide" id="ezPush">
-    <svg class="tCloud" viewBox="0 0 200 90" aria-hidden="true"><use href="#tCloudShape"/></svg><svg class="tCloud" viewBox="0 0 200 90" aria-hidden="true"><use href="#tCloudShape"/></svg>
-    <div class="ezGauge" aria-hidden="true"><i></i><span>😀</span><span id="ezFace1">🤖</span></div>
-    <div class="aCall" id="ezCall" aria-live="polite"></div>
-    <div class="ezGround" aria-hidden="true"><div class="ezCar c0" id="ezCar0"></div><div class="ezCar c1" id="ezCar1"></div></div>
-    <div class="ezPads" aria-hidden="true"><b class="p0">👆</b><b class="p1">👆</b></div>
+  <div class="ezDuel hide" id="ezDuel">
+    <div class="dStage" id="ezStage">
+      <canvas id="ezDuelView" aria-hidden="true"></canvas>
+      <div class="dPad p0" id="ezPad0" data-side="0"><button type="button" class="dHand" data-i="0" aria-label="グー">✊</button><button type="button" class="dHand" data-i="1" aria-label="チョキ">✌️</button><button type="button" class="dHand" data-i="2" aria-label="パー">✋</button></div>
+      <div class="dPad p1" id="ezPad1" data-side="1"><button type="button" class="dHand" data-i="0" aria-label="グー">✊</button><button type="button" class="dHand" data-i="1" aria-label="チョキ">✌️</button><button type="button" class="dHand" data-i="2" aria-label="パー">✋</button></div>
+      <div class="dTop"><div class="dLeft" id="ezLeft0"></div><button class="iconbtn" type="button" data-act="ezBack" aria-label="もどる">◀</button><div class="dLeft p1" id="ezLeft1"></div></div>
+      <div class="aCall" id="ezDuelCall" aria-live="polite"></div>
+      <div id="ezDuelMenu"></div>
+    </div>
   </div>
 </section>
 <div class="ezShield hide" id="ezShield"></div>
