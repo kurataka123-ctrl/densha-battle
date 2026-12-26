@@ -722,6 +722,13 @@ async function testEasy(browser) {
     await p.waitForFunction(() => window.__densha.easy.phase === 'race' && window.__densha.easy.race.foes[0]?.y > .8, null, {timeout: 15000, polling: 30});
     await checkEasyFit(p, `レース ${label}`, '#ezRace .ezHead *, .ezHand, #ezRaceCall, #ezCharge');
     await p.screenshot({path: path.join(OUT, `easy-race-${label}.png`)});
+    // いちばん ながい ことばでも はみださない
+    const wide = await p.evaluate(() => {
+      const c = document.getElementById('ezRaceCall'), s = document.createElement('span');
+      c.className = 'aCall res win skill'; s.textContent = '🔥 スーパーダッシュ！'; c.replaceChildren(s);
+      return s.getBoundingClientRect().width / innerWidth;
+    });
+    assert.ok(wide < .97, `ことばが はみだす ${label} ${wide}`);
     await p.click('#ezRace [data-act=ezBack]');
     await p.click('#ezCourse [data-act=ezBack]');
     await p.click('[data-act=ezDuo]');

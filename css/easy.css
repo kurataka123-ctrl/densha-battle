@@ -89,6 +89,7 @@
 .ezTime { flex: none; min-width: 5.4em; margin-left: 10px; font-size: 20px; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; background: #14213ad9; border-radius: 12px; padding: 8px 4px; }
 .ezRace .aCall { position: absolute; left: 0; right: 0; top: 13%; min-height: 0; font-size: clamp(30px, 10vw, 60px); text-align: center; color: #fff; text-shadow: 0 0 6px #14213a, 0 4px 0 #14213a; pointer-events: none; }
 .ezRace .aCall.res.win { color: var(--y); }
+.ezRace .aCall.skill { font-size: clamp(26px, 8vw, 54px); white-space: nowrap; }
 .ezCharge { position: absolute; left: max(10px, env(safe-area-inset-left)); bottom: calc(100% + 8px); display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 14px; background: #14213ad9; pointer-events: none; }
 .ezCharge b { font-size: 24px; line-height: 1; }
 .ezCharge i { width: 11px; height: 20px; border-radius: 4px; background: #ffffff38; } .ezCharge i.on { background: var(--y); }
@@ -107,7 +108,7 @@
   .ezSlot, .ezCard { flex-direction: column; } .ezSlot svg, .ezCard svg { width: 100%; }
   .ez .btn.huge { min-height: 60px; }
   .ezHand { height: 74px; font-size: 48px; }
-  .ezRace .aCall { font-size: 34px; }
+  .ezRace .aCall, .ezRace .aCall.skill { font-size: 34px; }
   #ezMore { grid-template-columns: 1fr 1fr 1.4fr; } #ezMore #ezReset { grid-column: auto; }
   #ezCourse { flex-wrap: wrap; flex-direction: row; } #ezCourse .ezHead { width: 100%; } .ezBig { height: 70%; }
 }

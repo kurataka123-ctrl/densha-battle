@@ -140,7 +140,7 @@ async function readPhoto(e) {
 }
 
 // ───────── じゃんけん レース ─────────
-const SKILL_CALL = {turbo: 'スーパーダッシュ！', guard: 'バリア！', siren: 'どいてー！', heal: 'つぎは あいこも かち！', link: 'れんけつ！'};
+const SKILL_CALL = {turbo: 'スーパーダッシュ！', guard: 'バリア！', siren: 'どいてー！', heal: 'あいこも かち！', link: 'れんけつ！'};
 const SKILL_SE = {turbo: SE.start, guard: SE.guard, siren: SE.siren, heal: SE.heal, link: SE.rare};
 const HANDS_OPEN = 1700;   // ドン！の あと、手の ボタンが でて レースが はじまるまで（ミリ秒）
 const bestTimes = () => { try { return JSON.parse(localStorage.getItem(BEST_KEY)) || {}; } catch (e) { return {}; } };
@@ -226,11 +226,11 @@ function raceEvents(now) {
       raceCall('⭕ ダッシュ！', 'res win');
     } else if (type === 'skill') {
       SKILL_SE[m.skill]();
-      raceCall(`${SKILLS[m.skill].icon} ${SKILL_CALL[m.skill]}`, 'res win');
+      raceCall(`${SKILLS[m.skill].icon} ${SKILL_CALL[m.skill]}`, 'res win skill');
     } else if (type === 'heal') {
       view.fly(foe, side, now);
       SE.heal();
-      raceCall('💚 あいこも かち！', 'res win');
+      raceCall('💚 あいこで かち！', 'res win skill');
     } else if (type === 'siren') {
       view.fly(foe, side, now, true);
       SE.dash();
