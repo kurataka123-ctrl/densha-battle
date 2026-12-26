@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {makeTrain, checkJAN, randomJAN, randomTeamJANs, findJANs, TRAINS, GEN_VER, NEW_CARS} from '../../js/trains.js';
 import {judge, damage, replay, teamProblem, cpuPick, makeTeam, canPick} from '../../js/battle.js';
+import {easyTrain, easyRivals, validEasyJANs, newMatch, tap, step, EASY_LEVELS, newRace, answer, drive, winningHand, skillOf, useSkill, COURSES, SKILLS, STOCK_MAX} from '../../js/easy-rules.js';
 import {commitHash, randomSalt} from '../../js/commit.js';
 
 const fixture = JSON.parse(fs.readFileSync(new URL('../fixtures/trains-v4.json', import.meta.url), 'utf8'));
@@ -219,4 +220,199 @@ test('コミット：同じ 入力なら 同じ ハッシュ、ちがえば ち�
   assert.notEqual(await commitHash({...base, i: 2}), h);
   assert.notEqual(await commitHash({...base, round: 2}), h);
   assert.match(randomSalt(), /^[0-9a-f]{32}$/);
+});
+
+// ───────── かんたんモード ─────────
+test('かんたん：くるまが でやすく、キャンピングカーも でる', () => {
+  const n = 20000, count = {};
+  let cars = 0;
+  for (let i = 0; i < n; i++) { const t = easyTrain(randomJAN()); count[t.name] = (count[t.name] || 0) + 1; if (t.car) cars++; }
+  assert.ok(Math.abs(cars / n - .7) < .02, `くるま ${cars / n}`);
+  assert.ok(Math.abs(count['キャンピングカー'] / n - .18) < .02);
+  assert.equal(Object.keys(count).length, 15);
+});
+
+test('かんたん：あいての くるまは かさならず、さいごは しんかんせん', () => {
+  for (let i = 0; i < 300; i++) {
+    const mine = [0, 1, 2].map(() => easyTrain(randomJAN()).name);
+    const rivals = easyRivals(mine);
+    assert.equal(new Set(rivals.map(t => t.name)).size, 3);
+    assert.ok(!rivals.some(t => mine.includes(t.name)));
+    assert.deepEqual(rivals.map(t => t.sh === 'bullet'), [false, false, true]);
+  }
+});
+
+// 1秒に rates かいずつ たたいて、さいごまで すすめる
+function push(level, rates, phase = 0) {
+  const m = newMatch(level, phase), next = rates.map(r => 1 / r);
+  while (m.winner === null && m.t < 60) {
+    rates.forEach((r, k) => { while (m.t >= next[k]) { tap(m, k); next[k] += 1 / r; } });
+    step(m, 1 / 60);
+  }
+  return m;
+}
+test('おしくらべ：1秒に 2かい たたけば かならず かてる。たたかなければ まける', () => {
+  for (const level of EASY_LEVELS) for (let phase = 0; phase < 6.3; phase += .3) {
+    for (const rate of [2, 4, 8]) {
+      const m = push(level, [rate], phase);
+      assert.equal(m.winner, 0, `${level} ${rate}`);
+      assert.ok(m.t > 5 && m.t < 18, `${level} ${rate}: ${m.t}びょう`);
+    }
+    assert.equal(push(level, [1e-9], phase).winner, 1);
+  }
+});
+
+test('おしくらべ：ふたりなら はやく たたいた ほうの かち。左右で ふこうへいに ならない', () => {
+  assert.equal(push(null, [6, 4]).winner, 0);
+  assert.equal(push(null, [4, 6]).winner, 1);
+  assert.ok(Math.abs(push(null, [6, 4]).t - push(null, [4, 6]).t) < .5);
+  assert.ok(push(null, [5, 5.2]).t <= 20.1); // ほぼ 同じでも 20秒で 決まる
+});
+
+// レースを さいごまで 走らせる。hand(foe) が 出す 手（null なら 出さない）、wait は あいてが でてから 出すまでの 秒
+function runRace(course, skill, hand, wait = 1) {
+  const m = newRace(course, skill), log = [];
+  let seen = null, t = 0;
+  while (!m.done && m.t < 400) {
+    drive(m, 1 / 60);
+    if (m.foes[0] !== seen) { seen = m.foes[0]; t = 0; } else t += 1 / 60;
+    const h = seen && t >= wait ? hand(seen) : null;
+    if (h !== null) answer(m, h);
+    log.push(...m.events.splice(0));
+  }
+  return {m, log, n: type => log.filter(e => e.type === type).length};
+}
+const right = f => winningHand(f.hand), wrong = f => [0, 1, 2].find(h => h !== f.hand && h !== winningHand(f.hand));
+const RACES = Object.keys(COURSES).flatMap(c => Object.keys(SKILLS).map(s => [c, s]));
+
+test('じゃんけん レース：なにも しなくても、ぜんぶ まけても、かならず ゴールできる', () => {
+  for (const [c, s] of RACES) for (const hand of [() => null, wrong]) {
+    const {m, n} = runRace(c, s, hand);
+    assert.ok(m.done > 0 && n('goal') === 1, `${c} ${s} ${m.t}`);
+  }
+});
+
+test('じゃんけん レース：はやく かつほど はやく ゴールする', () => {
+  for (const [c, s] of RACES) {
+    const mean = (hand, w) => { let t = 0; for (let i = 0; i < 6; i++) t += runRace(c, s, hand, w).m.done; return t / 6; };
+    const fast = mean(right, .4), slow = mean(right, 1.1), none = mean(() => null, 0);
+    assert.ok(fast < slow && slow < none, `${c} ${s} ${fast} ${slow} ${none}`);
+  }
+});
+
+test('じゃんけん レース：かつと あいては はやく なり、しっぱいで おそく もどる', () => {
+  const m = newRace('normal', 'turbo');
+  const next = () => { while (!m.foes.length) drive(m, .01); return m.foes[0]; };
+  answer(m, right(next()));
+  assert.equal(m.time, COURSES.normal.time * COURSES.normal.up);
+  assert.ok(m.dash > 0);
+  const before = m.time;
+  answer(m, wrong(next()));
+  assert.ok(m.time > before && m.spin > 0 && m.dash === 0);
+  while (m.spin > 0) drive(m, .01);
+  assert.equal(next().hint, true, 'しっぱいの つぎは 光らせる');
+});
+
+test('じゃんけん レース：あいこで おしかえすのは 1かいだけ（あいこの まま とまらない）', () => {
+  const m = newRace('normal', 'turbo');
+  while (!m.foes.length || m.foes[0].y < .6) drive(m, .01);
+  const f = m.foes[0], y = f.y;
+  answer(m, f.hand);
+  const back = f.y;
+  assert.ok(back < y && f.hint);
+  for (let i = 0; i < 20; i++) answer(m, f.hand);
+  assert.equal(f.y, back);
+  assert.equal(m.misses, 0);
+});
+
+test('じゃんけん レース：くるまごとの こうかが でる', () => {
+  const kinds = {'キャンピングカー': 'turbo', 'はやぶさ': 'turbo', 'シエンタ': 'guard', 'パトカー': 'siren', 'きゅうきゅうしゃ': 'heal', 'なりたエクスプレス': 'link'};
+  const found = {};
+  for (let i = 0; i < 3000; i++) { const t = easyTrain(randomJAN()); found[t.name] = skillOf(t); }
+  for (const [name, s] of Object.entries(kinds)) assert.equal(found[name], s, name);
+});
+
+test('じゃんけん レース：こうかは きまった かずを たおすごとに 1こ たまり、おすと 1こ つかう', () => {
+  const next = m => { while (!m.foes.length) drive(m, .01); return m.foes[0]; };
+  // n こ ためた レース
+  const stocked = (skill, n, course = 'normal') => {
+    const m = newRace(course, skill);
+    for (let i = 0; i < n * m.c.need; i++) { assert.equal(m.stock, Math.floor(i / m.c.need), 'たまるまで ふえない'); answer(m, right(next(m))); }
+    m.events.length = 0;
+    return m;
+  };
+  const types = m => m.events.splice(0).map(e => e.type);
+  for (const [c, s] of RACES) {
+    assert.equal(useSkill(newRace(c, s)), false, 'ない ときは つかえない');
+    const m = stocked(s, 2, c), dash = m.dash;
+    assert.equal(m.stock, 2, `${c} ${s}`);
+    next(m);
+    assert.equal(useSkill(m), true);
+    assert.equal(m.stock, 1);
+    assert.ok(m.dash > Math.min(dash, 1) || s === 'siren', `${c} ${s}`);
+  }
+  // いっぱい（3こ）の ときに つぎが たまると、1こ じどうで つかって 3この まま
+  const full = stocked('turbo', STOCK_MAX);
+  for (let i = 0; i < 3; i++) answer(full, right(next(full)));
+  assert.equal(full.stock, STOCK_MAX);
+  assert.ok(types(full).includes('skill'));
+  // シエンタ：しっぱいを じどうで まもる。もって いる かずだけ
+  const g = stocked('guard', 2);
+  answer(g, wrong(next(g))); answer(g, wrong(next(g)));
+  assert.ok(g.stock === 0 && g.spin <= 0);
+  answer(g, wrong(next(g))); assert.ok(g.spin > 0);
+  // きゅうきゅうしゃ：もって いる ときだけ、あいこも かち
+  const h = stocked('heal', 1);
+  answer(h, next(h).hand); assert.deepEqual([h.beaten, h.stock], [4, 0]);
+  answer(h, next(h).hand); assert.equal(h.beaten, 4);
+  // パトカー：まえの あいてが すぐ よける。いない ときは つぎの あいてが よける
+  const p = stocked('siren', 2);
+  next(p); useSkill(p); assert.ok(p.beaten === 7 && !p.foes.length);
+  useSkill(p); assert.ok(next(p).clear);
+  // でんしゃ：れんけつは 3りょうまで
+  const l = stocked('link', 3);
+  useSkill(l); useSkill(l); assert.equal(l.cars, 2);
+  l.cars = 3; useSkill(l); assert.equal(l.cars, 3);
+  // しっぱいして もどる ときに 1こ つかう
+  const t = stocked('turbo', 2);
+  answer(t, wrong(next(t)));
+  assert.equal(useSkill(t), false, 'おそい あいだは つかえない');
+  while (t.spin > 0) drive(t, .01);
+  assert.ok(t.stock === 1 && t.boost > 0);
+});
+
+test('じゃんけん レース：ボタンを おさなくても こうかは でて、ゴールで あまらない', () => {
+  for (const s of Object.keys(SKILLS)) for (const c of ['normal', 'fast']) {
+    let used = 0, left = 0;
+    for (let i = 0; i < 10; i++) {
+      const {m, n} = runRace(c, s, right, 1.2);
+      used += n('skill') + n('guard') + n('heal'); left += m.stock;
+    }
+    assert.ok(used >= 20 && left <= 10, `${c} ${s} つかった ${used} あまり ${left}`);
+  }
+});
+
+test('じゃんけん レース：3つの 手が かたよらず、同じ 手は 3かい つづかない', () => {
+  const n = [0, 0, 0];
+  for (let k = 0; k < 60; k++) {
+    const all = runRace('chain', 'turbo', right, .3).log.filter(e => e.foe).map(e => e.foe.hand);
+    all.forEach((h, i) => { n[h]++; assert.ok(!(i > 1 && h === all[i - 1] && h === all[i - 2])); });
+  }
+  const sum = n[0] + n[1] + n[2];
+  n.forEach(c => assert.ok(Math.abs(c / sum - 1 / 3) < .05, n.join()));
+});
+
+test('じゃんけん レース：どんどん くる コースだけ、2だい いじょう ならんで くる', () => {
+  for (const [c, many] of [['normal', false], ['fast', false], ['chain', true]]) {
+    const m = newRace(c, 'turbo');
+    let max = 0;
+    for (let i = 0; i < 500; i++) { drive(m, .02); max = Math.max(max, m.foes.length); }
+    assert.equal(max > 1, many, c);
+  }
+});
+
+test('かんたん：こわれた ほぞんデータは つかわない', () => {
+  const j = randomJAN();
+  assert.ok(validEasyJANs([]) && validEasyJANs([j]));
+  for (const bad of [null, {}, [j, j], ['123'], [1], Array.from({length: 4}, randomJAN)]) assert.ok(!validEasyJANs(bad));
 });

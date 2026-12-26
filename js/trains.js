@@ -68,9 +68,9 @@ export const MAX_COLLECTION = 10; // もてる でんしゃの かず
 export const TEAM_SIZE = 5;       // たたかう でんしゃの かず
 
 // 文字列 → 32bit の かず（FNV-1a）
-function fnv(s){let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
+export function fnv(s){let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
 // たね（seed）から いつも 同じ ならびの 乱数を つくる（mulberry32）
-function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+export function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 
 // JANコード（8けた か 13けた）の チェックディジットが 正しいか
 export function checkJAN(s){

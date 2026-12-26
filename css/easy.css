@@ -1,0 +1,119 @@
+/* かんたんモード：年長さん向け。え と マークを 大きく、ボタンは すくなく。
+   iPhone SE（第3世代）の Safari（375×553）で スクロールなしに おさまる ように つくる */
+.ez { position: fixed; inset: 0; z-index: 30; background: linear-gradient(var(--bg), var(--sky2)); overflow: hidden; --me: var(--p1); --op: var(--p2); }
+.ezWrap { max-width: 520px; height: 100vh; height: 100dvh; margin: 0 auto; display: flex; flex-direction: column; gap: 8px;
+  padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
+.ezHead { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #fff; }
+.ezHead h2 { margin: 0; font-size: clamp(20px, 6vw, 28px); font-weight: 800; line-height: 1.15; text-align: center; text-shadow: 0 2px 0 #0003; }
+.ezSlots, .ezMine { flex: 1 1 0; min-height: 0; display: grid; grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ezSlot, .ezCard { position: relative; min-height: 0; display: flex; align-items: center; justify-content: space-between; gap: 6px; background: #fff; color: #14213a;
+  border: 4px solid #fff; border-radius: 20px; padding: 2px 10px 2px 6px; overflow: hidden; }
+.ezSlot svg, .ezCard svg { flex: 1 1 0; width: 0; height: 100%; padding-bottom: 19px; }
+.ezNm { position: absolute; left: 12px; bottom: 2px; font-size: 14px; font-weight: 800; line-height: 1.2; }
+.ezSlot.empty { justify-content: center; background: #ffffff40; border: 4px dashed #fff; }
+.ezSlot.empty .q { font-size: 44px; font-weight: 800; color: #fff; opacity: .7; }
+.ezSlot.next { background: #ffffff80; }
+.ezSlot.new { animation: arrive .6s cubic-bezier(.2, .9, .3, 1.2); }
+.ezMsg { flex: none; margin: 0; color: #14213a; background: #fff8d6; border-radius: 12px; padding: 4px 10px; font-size: 15px; font-weight: 800; line-height: 1.35; text-align: center; }
+.ezMsg:empty { display: none; }
+.ezTools { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#ezReset { grid-column: 1 / -1; min-height: 44px; padding-block: 4px; font-size: 16px; }
+.ez .btn { flex: none; }
+.ez .btn.huge { font-size: clamp(26px, 8vw, 34px); }
+.ez .btn.huge .code { width: 60px; height: auto; }
+.ezPulse { animation: ezPulse 1.4s ease-in-out infinite; }
+@keyframes ezPulse { 50% { transform: scale(1.025); } }
+.ezHead .ezGap { width: 48px; flex: none; }
+/* 連打の いきおいで ボタンを おさない ための、とうめいな ふた（ダイアログより うえ） */
+.ezShield { position: fixed; inset: 0; z-index: 55; touch-action: none; }
+.ezStars { display: inline-flex; gap: 4px; justify-content: center; }
+.ezStars i { font-style: normal; font-size: 30px; line-height: 1.1; color: #0b142440; }
+.ezStars i.on { color: var(--y); text-shadow: 0 2px 0 #0006; }
+.ezStars.big i { font-size: 54px; }
+
+/* くるまを えらぶ */
+.ezRival { flex: none; height: clamp(64px, 15vh, 120px); display: flex; align-items: center; justify-content: center; gap: 10px; color: #14213a; background: var(--p2t); border: 4px solid var(--p2); border-radius: 18px; padding: 4px 10px; }
+.ezRival svg { flex: 0 1 200px; width: 0; height: 100%; }
+.ezFace { font-size: 38px; line-height: 1; }
+.ezWho { font-size: clamp(22px, 7vw, 30px); color: #fff; border-radius: 14px; padding: 2px 16px; background: var(--p1); }
+.ezWho.p1 { background: var(--p2); }
+.ezCard { appearance: none; width: 100%; border-color: var(--y); box-shadow: 0 4px 0 var(--yd); cursor: pointer; }
+.ezCard:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--yd); }
+.ezCard:disabled { opacity: .35; }
+.ezCard:focus-visible { outline: 4px solid var(--p2); outline-offset: 2px; }
+
+/* おしくらべ：画面の どこを たたいても よい。--at は 2だいの さかいめ（12%〜88%） */
+.ezPush { --at: 50%; position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  background: linear-gradient(#7cc8ff, #d9f1ff 52%, #7ddd5a 52%, #3fae3a); padding-top: max(10px, env(safe-area-inset-top)); }
+.ezGauge { position: relative; z-index: 2; height: 40px; margin: 0 12px; border-radius: 20px; border: 4px solid #fff; background: var(--p2); overflow: hidden; display: flex; justify-content: space-between; align-items: center; padding: 0 6px; font-size: 24px; line-height: 1; }
+.ezGauge i { position: absolute; left: 0; top: 0; bottom: 0; width: var(--at); background: var(--p1); border-right: 4px solid #fff; }
+.ezGauge span { position: relative; }
+.ezPush .aCall { position: absolute; left: 0; right: 0; top: 14%; z-index: 3; text-align: center; color: #fff; text-shadow: 0 0 6px #14213a, 0 4px 0 #14213a; pointer-events: none; }
+.ezPush .aCall.res.win { color: var(--y); } .ezPush .aCall.res.tie { color: #fff; }
+.ezGround { position: absolute; left: 0; right: 0; top: 30%; height: 27%; }
+.ezGround::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 16%; background: #555; border-top: 4px solid #fff; }
+.ezCar { position: absolute; bottom: 4%; width: min(54vw, 340px, 66vh); margin: 0 -4.5%; }
+.ezCar svg > rect, .ezCar svg > path { display: none; }  /* カード用の じめんは けす */
+.ezPush .tCloud { width: min(34vw, 200px); top: 11%; left: 4%; } .ezPush .tCloud + .tCloud { left: auto; right: -6%; top: 20%; }
+.ezCar.c0 { right: calc(100% - var(--at)); } .ezCar.c1 { left: var(--at); }
+.ezCar .body, .ezCar svg { display: block; width: 100%; height: auto; }
+.ezCar .body.bump { animation: ezBump .16s ease-out; }
+@keyframes ezBump { 50% { transform: translateY(-9%) scale(1.06); } }
+.ezCar.tired::after { content: "💦"; position: absolute; right: 8%; top: -34%; font-size: 34px; animation: ezPulse .6s infinite; }
+.ezCar.cheer { animation: ezCheer .45s ease-in-out 4; }
+@keyframes ezCheer { 50% { transform: translateY(-22%); } }
+.ezCar.fly { animation: ezFlyR 1.1s ease-in both; } .ezCar.c0.fly { animation-name: ezFlyL; }
+.ezCar.fly::after { content: none; }
+@keyframes ezFlyR { to { transform: translate(90vw, -46vh) rotate(620deg) scale(.4); } }
+@keyframes ezFlyL { to { transform: translate(-90vw, -46vh) rotate(-620deg) scale(.4); } }
+.ezPads { position: absolute; left: 0; right: 0; bottom: max(16px, env(safe-area-inset-bottom)); height: 34%; display: flex; justify-content: space-evenly; align-items: center; pointer-events: none; }
+.ezPads b { display: grid; place-items: center; height: min(100%, 42vw, 240px); aspect-ratio: 1; border-radius: 50%; font-size: clamp(56px, 18vw, 100px); line-height: 1; background: var(--p1); border: 6px solid #fff; box-shadow: 0 8px 0 var(--p1d); animation: ezPress .5s ease-in-out infinite; }
+.ezPads .p1 { display: none; background: var(--p2); box-shadow: 0 8px 0 var(--p2d); }
+.ezPush.duo .ezPads .p1 { display: grid; }
+@keyframes ezPress { 50% { transform: translateY(6px) scale(.94); } }
+.ezSpark { position: fixed; z-index: 4; font-size: 46px; line-height: 1; margin: -23px 0 0 -23px; pointer-events: none; animation: popIn .2s ease-out; }
+
+/* じゃんけん レース：道は 画面ぜんたいの canvas、下に 手の ボタン */
+.ezBig { flex: 1 1 0 !important; min-height: 0; width: 100%; flex-direction: column; gap: 0; font-size: clamp(24px, 7.5vw, 38px); border-radius: 28px; }
+.ezBig span { font-size: clamp(44px, 9vh, 96px); line-height: 1.1; }
+.ezBig small { font-size: 18px; font-weight: 800; line-height: 1.3; }
+.ezBig small:empty { display: none; }
+.ezSkill { position: absolute; right: 8px; top: 6px; font-size: 13px; font-weight: 800; line-height: 1.2; background: #fff3b0; border-radius: 12px; padding: 2px 8px; }
+.ezSkill b { font-size: 20px; margin-right: 4px; vertical-align: -2px; }
+.ezRace { position: absolute; inset: 0; display: flex; flex-direction: column; background: #6b727b; }
+.ezRace canvas { flex: 1 1 0; min-height: 0; width: 100%; display: block; }
+.ezRace .ezHead { position: absolute; left: 0; right: 0; top: 0; max-width: 620px; margin: 0 auto; padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left)); }
+.ezBar { --z: 0; position: relative; flex: 1 1 0; height: 14px; border-radius: 8px; border: 3px solid #fff; background: linear-gradient(90deg, var(--y) calc(var(--z) * 100%), #0b142480 0); }
+.ezBar i, .ezBar span { position: absolute; top: 50%; font-style: normal; font-size: 26px; line-height: 1; transform: translate(-50%, -58%); }
+.ezBar i { left: calc(var(--z) * 100%); transform: translate(-50%, -58%) scaleX(-1); z-index: 1; } .ezBar span { left: 100%; }
+.ezTime { flex: none; min-width: 5.4em; margin-left: 10px; font-size: 20px; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; background: #14213ad9; border-radius: 12px; padding: 8px 4px; }
+.ezRace .aCall { position: absolute; left: 0; right: 0; top: 13%; min-height: 0; font-size: clamp(30px, 10vw, 60px); text-align: center; color: #fff; text-shadow: 0 0 6px #14213a, 0 4px 0 #14213a; pointer-events: none; }
+.ezRace .aCall.res.win { color: var(--y); }
+.ezRace .aCall.skill { font-size: clamp(26px, 8vw, 54px); white-space: nowrap; }
+/* こうかの ボタン：手の ボタンの すぐ うえ、右はし */
+.ezStock { appearance: none; position: absolute; right: max(10px, env(safe-area-inset-right)); bottom: calc(100% + 6px); width: clamp(72px, 21vw, 104px); aspect-ratio: 1; padding: 0 0 12px; border-radius: 50%; border: 4px solid #ffffff90; background: #14213ab0; font-size: clamp(34px, 10vw, 50px); line-height: 1; cursor: pointer; touch-action: none; }
+.ezStock b { opacity: .45; } .ezStock.on b { opacity: 1; }
+.ezStock.on { background: #ff8a00; border-color: #fff; animation: ezGlow .5s ease-in-out infinite alternate; }
+.ezStock:active { filter: brightness(.85); }
+.ezStock em { position: absolute; right: -4px; top: -6px; min-width: 1.35em; padding: 0 .2em; border-radius: 1em; background: #d8262c; color: #fff; border: 3px solid #fff; font-size: 20px; font-style: normal; font-weight: 800; line-height: 1.25; }
+.ezStock em:empty { display: none; }
+.ezStock span { position: absolute; left: 0; right: 0; bottom: 8px; display: flex; justify-content: center; gap: 3px; }
+.ezStock i { width: 9px; height: 9px; border-radius: 50%; background: #ffffff50; } .ezStock i.on { background: var(--y); box-shadow: 0 0 0 1px #14213a; }
+.ezHands { position: relative; flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: 100%; max-width: 620px; margin: 0 auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  padding: 10px max(10px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
+.ezHand { appearance: none; height: clamp(84px, 19vh, 150px); border: 5px solid #fff; border-radius: 24px; background: var(--p1); font-size: clamp(54px, 17vw, 92px); line-height: 1; padding: 0; box-shadow: 0 5px 0 #0004; cursor: pointer; touch-action: none; }
+.ezHand[data-i="1"] { background: #2fa84f; } .ezHand[data-i="2"] { background: var(--p2); }
+.ezHand.glow { border-color: var(--y); animation: ezGlow .5s ease-in-out infinite alternate; }
+@keyframes ezGlow { to { box-shadow: 0 0 0 7px var(--y), 0 0 26px 10px #ffe14a; transform: scale(1.04); } }
+.ezResult { margin: 4px 0; font-size: 26px; font-weight: 800; } .ezResult b { font-size: 52px; line-height: 1.1; }
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .ezWrap { max-width: 960px; }
+  .ezSlots, .ezMine { grid-template-rows: minmax(0, 1fr); grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ezSlot, .ezCard { flex-direction: column; } .ezSlot svg, .ezCard svg { width: 100%; }
+  .ez .btn.huge { min-height: 60px; }
+  .ezHand { height: 74px; font-size: 48px; } .ezStock { width: 76px; font-size: 36px; }
+  .ezRace .aCall, .ezRace .aCall.skill { font-size: 34px; }
+  #ezMore { grid-template-columns: 1fr 1fr 1.4fr; } #ezMore #ezReset { grid-column: auto; }
+  #ezCourse { flex-wrap: wrap; flex-direction: row; } #ezCourse .ezHead { width: 100%; } .ezBig { height: 70%; }
+}

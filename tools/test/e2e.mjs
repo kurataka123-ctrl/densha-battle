@@ -1,6 +1,6 @@
 // 画面の テスト（本物の ブラウザで 2台の スマホを まねて あそぶ）。
 // Firebase エミュレーターの 上で うごかす：  cd tools && npm run test:e2e
-//   node tools/test/e2e.mjs [cpu|online|scan|layout|cars|all]   （エミュレーターが いるのは online）
+//   node tools/test/e2e.mjs [cpu|online|scan|layout|cars|easy|all]   （エミュレーターが いるのは online）
 import {createRequire} from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,7 +20,7 @@ const ROOT = path.resolve(new URL('../..', import.meta.url).pathname);
 const OUT = path.join(ROOT, 'tools', 'test-results');
 fs.mkdirSync(OUT, {recursive: true});
 const SDK_DIR = [path.join(ROOT, 'tools', 'node_modules', 'firebase'), '/home/user/devtools/node_modules/firebase'].find(d => fs.existsSync(d));
-const PORT = 8080;
+const PORT = +(process.env.PORT || 8080);   // どうじに いくつか うごかす ときは かえる
 const BASE = `http://127.0.0.1:${PORT}/`;
 const SE = {width: 375, height: 553};   // iPhone SE（第3世代）の Safari で 見える はんい
 const only = process.argv[2] || 'all';
@@ -495,6 +495,266 @@ async function testCars(browser) {
   }
 }
 
+// ───── 6. かんたんモード ─────
+const EASY_OWN = ['densha-easy-team', 'densha-easy-best'];
+async function openEasy(browser, opt = {}) {
+  const page = await newPhone(browser, {collection: COLLECTION_A, ...opt});
+  await page.goto(BASE + '?test');
+  await page.waitForSelector('#vTitle:not(.hide)');
+  return page;
+}
+// 画面の ものが ぜんぶ 画面の 中に あるか・字が きれて いないか・おせる 大きさか
+async function checkEasyFit(page, label, sel) {
+  const bad = await page.evaluate(sel => [...document.querySelectorAll(sel)].filter(e => e.offsetParent !== null || e.closest('svg')).flatMap(e => {
+    const r = e.getBoundingClientRect();
+    if (r.width === 0) return [];
+    const out = [];
+    if (r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5) out.push('はみだし');
+    if (e.matches('button, label') && (r.height < 38 || r.width < 38)) out.push('ちいさい');
+    if (e.matches('button, label, .ezNm, h2') && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)) out.push('もじ きれ');
+    return out.map(o => `${o}: ${e.id || e.className} ${JSON.stringify(r)}`);
+  }), sel);
+  assert.deepEqual(bad, [], label);
+}
+const waitPhase = (page, ph) => page.waitForFunction(ph => window.__densha.easy.phase === ph && document.getElementById('ezShield').classList.contains('hide'), ph, {timeout: 40000, polling: 50});
+// えらんで、決まるまで たたく（sides：たたく 場所。0=ひだり 1=みぎ）。onMid は とちゅうで 1かい よぶ
+async function easyPush(page, picks, sides, onMid) {
+  await waitPhase(page, 'choose');
+  for (const i of picks) await page.click(`.ezCard[data-i="${i}"]`);
+  await page.waitForFunction(() => window.__densha.easy.phase === 'push', null, {timeout: 10000});
+  for (let n = 0; ; n++) {
+    const e = await page.evaluate(sides => {
+      const E = window.__densha.easy;
+      if (E.phase === 'push') for (const s of sides) document.getElementById('ezPush').dispatchEvent(new PointerEvent('pointerdown', {clientX: innerWidth * (s ? .8 : .2), clientY: innerHeight * .8, bubbles: true, cancelable: true}));
+      return {phase: E.phase, x: E.match.x};
+    }, sides);
+    if (e.phase !== 'push') break;
+    if (onMid && n === 12) await onMid();
+    await page.waitForTimeout(110);
+  }
+}
+const fillCars = async p => {
+  await p.click('[data-act=ezFill]');
+  await p.waitForFunction(() => { const e = window.__densha.easy; return e.jans.length === 3 && !e.filling; }, null, {timeout: 10000});
+  await p.waitForTimeout(700);
+};
+
+async function testEasy(browser) {
+  log('かんたんモード');
+  const keep = p => p.evaluate(own => JSON.stringify(Object.entries(localStorage).filter(([k]) => !own.includes(k)).sort()), EASY_OWN);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'densha-easy-'));
+  const solo = async () => {
+    const page = await openEasy(browser);
+    const before = await keep(page);
+    await page.click('[data-act=ezEnter]');
+    // しゃしんで 1だい。同じ ものは ふえない
+    const f = path.join(tmp, 'a.png');
+    fs.writeFileSync(f, await barcodePNG(page, jan('490123456789')));
+    await page.setInputFiles('#ezPhoto', f);
+    await page.waitForSelector('#getLayer:not(.hide)', {timeout: 20000});
+    await page.waitForTimeout(1100);
+    await page.screenshot({path: path.join(OUT, 'easy-get.png')});
+    await page.click('[data-act=ezGetClose]');
+    await page.setInputFiles('#ezPhoto', f);
+    await page.waitForFunction(() => /もう いる/.test(document.getElementById('ezMsg').textContent), null, {timeout: 20000});
+    await checkEasyFit(page, 'メッセージあり', '#ezCollect *');
+    assert.equal(await page.evaluate(() => window.__densha.easy.jans.length), 1);
+    await fillCars(page);
+    await page.screenshot({path: path.join(OUT, 'easy-ready.png')});
+    await page.click('[data-act=ezSolo]');
+    // たたかないと まけて、同じ あいてと もういちど
+    await easyPush(page, [0], []);
+    await page.waitForTimeout(500);
+    await page.screenshot({path: path.join(OUT, 'easy-lose.png')});
+    await waitPhase(page, 'choose');
+    assert.equal(await page.$$eval('#ezRival .ezStars .on', e => e.length), 0);
+    // 3だい つづけて かつ → ゆうしょう
+    for (let i = 0; i < 3; i++) {
+      await easyPush(page, [i], [0], i ? null : async () => {
+        await page.waitForTimeout(100);
+        await page.screenshot({path: path.join(OUT, 'easy-push.png')});
+      });
+      assert.equal(await page.evaluate(() => window.__densha.easy.wins), i + 1);
+      if (i === 0) {
+        await page.waitForTimeout(700);
+        await page.screenshot({path: path.join(OUT, 'easy-fly.png')});
+        await waitPhase(page, 'choose');
+        await page.screenshot({path: path.join(OUT, 'easy-choose.png')});
+      }
+    }
+    await page.waitForSelector('#dlg .result.win');
+    // 連打の いきおいで ボタンを おしても、すぐには すすまない
+    const b = await page.$eval('#dlg button', e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+    await page.touchscreen.tap(...b);
+    assert.ok(await page.$('#dlg .result.win'), '連打で とじて しまった');
+    await waitPhase(page, 'over');
+    await page.screenshot({path: path.join(OUT, 'easy-win.png')});
+    await checkEasyFit(page, 'けっか', '#dlg button, #dlg p, #dlg .ezStars');
+    await page.click('#dlg button:has-text("おわる")');
+    await page.waitForSelector('#vTitle:not(.hide)');
+    assert.equal(await keep(page), before, '今までの ほぞんデータが かわった');
+    // よみこみなおしても 3だい のこる。あつめなおせる。今までの モードも そのまま
+    await page.reload();
+    await page.click('[data-act=ezEnter]');
+    await page.waitForSelector('#ezPlay:not(.hide)');
+    await page.click('[data-act=ezReset]');
+    await page.waitForSelector('#ezScan:not(.hide)');
+    assert.equal(await page.$$eval('.ezSlot.empty', e => e.length), 3);
+    await page.click('[data-act=ezHome]');
+    await closeIntro(page);
+    assert.equal(await page.$$eval('#cList .tc', e => e.length), COLLECTION_A.length);
+    assert.deepEqual(page.errors, []);
+    await page.context().close();
+    log('  ひとり OK');
+  };
+  const duo = async () => {
+    const page = await openEasy(browser);
+    await page.click('[data-act=ezEnter]');
+    await fillCars(page);
+    await page.click('[data-act=ezDuo]');
+    await waitPhase(page, 'choose');
+    await page.screenshot({path: path.join(OUT, 'easy-duo-choose.png')});
+    await easyPush(page, [2, 0], [1], async () => page.screenshot({path: path.join(OUT, 'easy-duo.png')}));
+    assert.equal(await page.evaluate(() => window.__densha.easy.match.winner), 1);
+    await waitPhase(page, 'over');
+    await page.click('#dlg button:has-text("もういっかい")');
+    await easyPush(page, [0, 1], [0]);
+    assert.equal(await page.evaluate(() => window.__densha.easy.match.winner), 0);
+    assert.deepEqual(page.errors, []);
+    await page.context().close();
+    log('  ふたり OK');
+  };
+  const race = async () => {
+    const page = await openEasy(browser);
+    const errors = page.errors;
+    await page.evaluate(() => localStorage.setItem('densha-easy-team', JSON.stringify([])));
+    await page.click('[data-act=ezEnter]');
+    await fillCars(page);
+    for (const course of ['normal', 'fast', 'chain']) {
+      await page.click('[data-act=ezRace]', {force: true});
+      if (course === 'normal') await page.screenshot({path: path.join(OUT, 'easy-course.png')});
+      await page.click(`[data-course=${course}]`);
+      await waitPhase(page, 'choose');
+      if (course === 'normal') await page.screenshot({path: path.join(OUT, 'easy-race-choose.png')});
+      await page.click('.ezCard[data-i="0"]');
+      await page.waitForFunction(() => window.__densha.easy.phase === 'race', null, {timeout: 10000, polling: 30});
+      assert.equal((await page.evaluate(() => window.__densha.bgmState())).cur, 'battle', 'レースの BGM');
+      assert.equal(await page.$$eval('#ezStock i', e => e.length), course === 'chain' ? 5 : 3);
+      const st = () => page.evaluate(() => { const r = window.__densha.easy.race; return {beaten: r.beaten, misses: r.misses, spin: r.spin, foes: r.foes.length, z: r.z, skill: r.skill}; });
+      // d：0=あいこ 1=まける 2=かつ
+      const press = async d => {
+        await page.waitForFunction(() => { const r = window.__densha.easy.race; return r.foes.length && r.foes[0].y > .15 && !r.foes[0].clear && r.spin <= 0; }, null, {timeout: 10000, polling: 20});
+        await page.evaluate(d => {
+          const b = document.querySelector(`.ezHand[data-i="${(window.__densha.easy.race.foes[0].hand + d) % 3}"]`);
+          b.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, cancelable: true}));
+        }, d);
+        await page.waitForTimeout(60);
+      };
+      if (course === 'normal') {
+        // 手の ボタンを ほんとうに タップして かつ
+        await page.waitForFunction(() => window.__densha.easy.race.foes[0]?.y > .3, null, {timeout: 10000, polling: 30});
+        assert.equal(await page.$$eval('.ezHand.glow', e => e.length), 1, 'さいしょは 光る');
+        await page.screenshot({path: path.join(OUT, 'easy-race.png')});
+        const b = await page.$eval('.ezHand.glow', e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+        await page.touchscreen.tap(...b);
+        await page.waitForTimeout(250);
+        await page.screenshot({path: path.join(OUT, 'easy-race-win.png')});
+        assert.equal((await st()).beaten, 1);
+        await press(1);
+        await page.waitForTimeout(150);
+        assert.ok((await st()).spin > 0, 'しっぱいで おそく なる');
+        await page.screenshot({path: path.join(OUT, 'easy-race-miss.png')});
+      } else {
+        for (let i = 0; i < 2; i++) await press(2);
+        assert.equal(await page.$$eval('#ezStock i.on', e => e.length), 2, '2だいぶん たまる');
+        for (let i = 0; i < (course === 'chain' ? 3 : 1); i++) await press(2);
+        await page.waitForTimeout(150);
+        await page.screenshot({path: path.join(OUT, `easy-race-stock-${course}.png`)});
+        // ボタンを おすと 1こ つかう
+        assert.equal(await page.textContent('#ezStock em'), '1');
+        const sb = await page.$eval('#ezStock', e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+        await page.touchscreen.tap(...sb);
+        await page.waitForTimeout(150);
+        assert.equal(await page.textContent('#ezStock em'), '');
+        await page.screenshot({path: path.join(OUT, `easy-race-skill-${course}.png`)});
+        await press(2);
+        if (course === 'chain') await page.waitForFunction(() => window.__densha.easy.race.foes.length > 1, null, {timeout: 10000, polling: 30});
+        await page.screenshot({path: path.join(OUT, `easy-race-${course}.png`)});
+        assert.ok((await st()).beaten >= 4);
+      }
+      // ゴールの 手まえまで とばして、ゴールする
+      await page.evaluate(() => { const r = window.__densha.easy.race; r.z = r.c.length - 45; });
+      await page.waitForTimeout(500);
+      await page.screenshot({path: path.join(OUT, `easy-race-goal-${course}.png`)});
+      await waitPhase(page, 'over');
+      await page.screenshot({path: path.join(OUT, 'easy-race-end.png')});
+      assert.match(await page.textContent('#dlg'), /ゴール.*びょう/);
+      await checkEasyFit(page, 'けっか', '#dlg button, #dlg p');
+      if (course === 'normal') {
+        // もういっかい：同じ くるまで すぐ はじまる。とちゅうで やめたら とまる
+        await page.click('#dlg button:has-text("もういっかい")');
+        await page.waitForFunction(() => window.__densha.easy.phase === 'race' && window.__densha.easy.race.z > 5, null, {timeout: 10000});
+        await page.click('#ezRace [data-act=ezBack]');
+        await page.waitForSelector('#ezCourse:not(.hide)');
+        const z = (await st()).z;
+        await page.waitForTimeout(400);
+        assert.equal((await st()).z, z, 'うらで すすまない');
+        assert.match(await page.textContent('[data-course=normal] small'), /🏆 [\d.]+びょう/);
+        assert.equal(await page.textContent('[data-course=fast] small'), '');
+        await page.click('#ezCourse [data-act=ezBack]');
+      } else await page.click('#dlg button:has-text("ほかの あそび")');
+      await page.waitForSelector('#ezPlay:not(.hide)');
+    }
+    assert.deepEqual(errors, []);
+    await page.context().close();
+    log('  じゃんけん レース OK');
+  };
+  // いろいろな 大きさ
+  const sizes = [['SE', SE], ['android', {width: 360, height: 560}], ['iphone15', {width: 393, height: 659}], ['ipad', {width: 820, height: 1100}], ['landscape', {width: 667, height: 375}]].map(([label, size]) => async () => {
+    const p = await openEasy(browser, {size});
+    await p.waitForTimeout(200);
+    await p.screenshot({path: path.join(OUT, `easy-title-${label}.png`)});
+    await checkEasyFit(p, `タイトル ${label}`, '#vTitle .tBtn');
+    await p.click('[data-act=ezEnter]');
+    await checkEasyFit(p, `あつめる ${label}`, '#ezCollect *');
+    await fillCars(p);
+    await checkEasyFit(p, `3だい ${label}`, '#ezCollect *');
+    await p.click('[data-act=ezRace]', {force: true});
+    await checkEasyFit(p, `コース ${label}`, '#ezCourse *');
+    await p.click('[data-course=chain]');
+    await waitPhase(p, 'choose');
+    await checkEasyFit(p, `レースの くるま ${label}`, '#ezChoose *');
+    await p.screenshot({path: path.join(OUT, `easy-race-choose-${label}.png`)});
+    await p.click('.ezCard[data-i="1"]');
+    await p.waitForFunction(() => window.__densha.easy.phase === 'race' && window.__densha.easy.race.foes[0]?.y > .8, null, {timeout: 15000, polling: 30});
+    await checkEasyFit(p, `レース ${label}`, '#ezRace .ezHead *, .ezHand, #ezRaceCall, #ezStock, #ezStock em');
+    await p.screenshot({path: path.join(OUT, `easy-race-${label}.png`)});
+    // いちばん ながい ことばでも はみださない
+    const wide = await p.evaluate(() => {
+      const c = document.getElementById('ezRaceCall'), s = document.createElement('span');
+      c.className = 'aCall res win skill'; s.textContent = '🔥 スーパーダッシュ！'; c.replaceChildren(s);
+      return s.getBoundingClientRect().width / innerWidth;
+    });
+    assert.ok(wide < .97, `ことばが はみだす ${label} ${wide}`);
+    await p.click('#ezRace [data-act=ezBack]');
+    await p.click('#ezCourse [data-act=ezBack]');
+    await p.click('[data-act=ezDuo]');
+    await waitPhase(p, 'choose');
+    await checkEasyFit(p, `えらぶ ${label}`, '#ezChoose *');
+    await easyPush(p, [0, 1], [0], async () => {
+      await checkEasyFit(p, `おしくらべ ${label}`, '.ezGauge, .ezPads b');
+      const gap = await p.evaluate(() => { const r = id => document.getElementById(id).getBoundingClientRect(); return {hit: r('ezCar1').left - r('ezCar0').right, call: r('ezCall').bottom - r('ezCar0').top, pads: document.querySelector('.ezPads b').getBoundingClientRect().top - r('ezCar0').bottom}; });
+      assert.ok(gap.hit < 1 && gap.hit > -80, `くるまが くっついて いない ${label} ${JSON.stringify(gap)}`);
+      assert.ok(gap.pads >= -1, `ボタンが くるまに かさなる ${label} ${JSON.stringify(gap)}`);
+      await p.screenshot({path: path.join(OUT, `easy-push-${label}.png`)});
+    });
+    assert.deepEqual(p.errors, []);
+    await p.context().close();
+    log(`  ${label} OK`);
+  });
+  await Promise.all([solo, duo, race, ...sizes].map(f => f()));
+}
+
 // ───── 4. いろいろな 画面の 大きさ ─────
 async function testLayout(browser) {
   log('画面の 大きさ');
@@ -523,6 +783,7 @@ try {
   if (only === 'all' || only === 'cpu') await testCpu(browser);
   if (only === 'all' || only === 'layout') await testLayout(browser);
   if (only === 'all' || only === 'cars') await testCars(browser);
+  if (only === 'all' || only === 'easy') await testEasy(browser);
   if (only === 'all' || only === 'scan') await testScan(browser);
   if (only === 'all' || only === 'online') await testOnline(browser);
   log('ぜんぶ OK');
