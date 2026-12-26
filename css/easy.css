@@ -21,7 +21,7 @@
 .ez .btn.huge { font-size: clamp(26px, 8vw, 34px); }
 .ez .btn.huge .code { width: 60px; height: auto; }
 .ezPulse { animation: ezPulse 1.4s ease-in-out infinite; }
-@keyframes ezPulse { 50% { transform: scale(1.035); } }
+@keyframes ezPulse { 50% { transform: scale(1.025); } }
 .ezHead .ezGap { width: 48px; flex: none; }
 /* 連打の いきおいで ボタンを おさない ための、とうめいな ふた（ダイアログより うえ） */
 .ezShield { position: fixed; inset: 0; z-index: 55; touch-action: none; }

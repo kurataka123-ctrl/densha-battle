@@ -118,6 +118,7 @@ function fillRest() {
     }
     E.jans.push(randomEasyJAN(team().map(t => t.name)));
     save();
+    E.filling = E.jans.length < EASY_SIZE;   // そろったら、すぐ あそびを えらべる
     renderCollect(E.jans.length - 1);
     SE.get();
     later(next, 750);
